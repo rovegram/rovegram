@@ -1,8 +1,20 @@
-# Rovegram
+<p align="center">
+  <a href="https://rovegram.com/">
+    <img src="assets/rovegram.png" width="112" height="112" alt="Rovegram">
+  </a>
+</p>
+
+<h1 align="center">Rovegram</h1>
+
+<p align="center">
+  <a href="https://rovegram.com/">官网 · rovegram.com</a>
+  &nbsp;·&nbsp;
+  <strong><a href="https://rovegram.com/#downloads">从官网下载 Android 版和 Windows 便携版</a></strong>
+</p>
 
 Rovegram 是独立开发的第三方 Telegram 客户端，支持多账号切换、本地翻译、批量保存和会话分组。项目与 Telegram 官方团队无隶属关系。
 
-此目录仅提供客户端源码和构建所需文件。请使用自己的应用身份和服务配置，并手动安装后续版本。
+本仓库提供客户端源码和构建所需文件。自行构建时，请使用自己的应用身份和服务配置，并手动安装后续版本。
 
 Android 和 Windows 客户端各自适用的许可与第三方署名见[许可与署名](LICENSE.md)。仓库根目录的 Apache 2.0 许可不替代各组件的许可声明。
 
@@ -25,5 +37,7 @@ python assemble.py Windows ../Rovegram-Windows
 在已有对应 Git 对象的环境中，可使用 `--local repositories.json` 离线还原源码。该文件是从清单中每个 `directory` 值到本地仓库绝对路径的 JSON 映射，空字符串表示平台根仓库。不要将本地路径或凭据提交到版本库。额外构建输入由各平台的 `restore_inputs.py` 单独校验。
 
 ## Building from source
+
+You can [download Rovegram for Android and Windows from the official website](https://rovegram.com/#downloads).
 
 This repository contains the Rovegram client changes, resources, build scripts, patches and license notices. Run the command for your platform above to assemble a fresh working tree from pinned upstream commits. Follow the platform guide inside the output directory to restore external inputs and build with your own credentials. Rovegram is independent of Telegram.
