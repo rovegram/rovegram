@@ -1,0 +1,10 @@
+# Local configuration for the public build. Never commit a populated CMake cache.
+if(NOT "$ENV{TDESKTOP_API_ID}" MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "Set TDESKTOP_API_ID to your own application ID")
+endif()
+string(LENGTH "$ENV{TDESKTOP_API_HASH}" length)
+if(NOT length EQUAL 32 OR NOT "$ENV{TDESKTOP_API_HASH}" MATCHES "^[a-fA-F0-9]+$")
+    message(FATAL_ERROR "Set TDESKTOP_API_HASH to your own application hash")
+endif()
+set(TDESKTOP_API_ID "$ENV{TDESKTOP_API_ID}" CACHE STRING "Local API ID" FORCE)
+set(TDESKTOP_API_HASH "$ENV{TDESKTOP_API_HASH}" CACHE STRING "Local API hash" FORCE)

@@ -1,0 +1,42 @@
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java
+@@ -117,9 +117,9 @@
+     private final CountDownLatch openSync = new CountDownLatch(1);
+ 
+-    private static volatile MessagesStorage[] Instance = new MessagesStorage[UserConfig.MAX_ACCOUNT_COUNT];
+-    private static final Object[] lockObjects = new Object[UserConfig.MAX_ACCOUNT_COUNT];
++    private static volatile org.telegram.messenger.AccountState<MessagesStorage> Instance = new org.telegram.messenger.AccountState<>();
++    private static final org.telegram.messenger.AccountState<Object> lockObjects = new org.telegram.messenger.AccountState<>(Object::new);
+     static {
+         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+-            lockObjects[i] = new Object();
++            lockObjects.set(i, new Object());
+         }
+     }
+@@ -138,10 +138,10 @@
+ 
+     public static MessagesStorage getInstance(int num) {
+-        MessagesStorage localInstance = Instance[num];
++        MessagesStorage localInstance = Instance.get(num);
+         if (localInstance == null) {
+-            synchronized (lockObjects[num]) {
+-                localInstance = Instance[num];
++            synchronized (lockObjects.get(num)) {
++                localInstance = Instance.get(num);
+                 if (localInstance == null) {
+-                    Instance[num] = localInstance = new MessagesStorage(num);
++                    Instance.set(num, localInstance = new MessagesStorage(num));
+                 }
+             }
+@@ -4084,4 +4084,5 @@
+                 for (int a = 0, N = vector.size(); a < N; a++) {
+                     TLRPC.DialogFilter newFilter = (TLRPC.DialogFilter) vector.get(a);
++                    new RovegramLocalPins(currentAccount).recordCloudPins(newFilter);
+                     filtersOrder.add(newFilter.id);
+                     int newFlags = 0;
+@@ -4118,4 +4119,5 @@
+ 
+                     MessagesController.DialogFilter filter = dialogFiltersMap.get(newFilter.id);
++                    if (filter != null) filter.cloudPinnedDialogs = null;
+                     if (filter != null) {
+                         filtersToDelete.remove(newFilter.id);

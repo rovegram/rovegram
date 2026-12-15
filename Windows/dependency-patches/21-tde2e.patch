@@ -1,0 +1,13 @@
+diff --git a/td/generate/CMakeLists.txt b/td/generate/CMakeLists.txt
+index f6ed78a0f..79c21d105 100644
+--- a/td/generate/CMakeLists.txt
++++ b/td/generate/CMakeLists.txt
+@@ -131,7 +131,7 @@ if (NOT CMAKE_CROSSCOMPILING)
+ 
+   # Ninja generator uses relative paths and can't correctly handle these dependencies
+   # See https://gitlab.kitware.com/cmake/cmake/-/issues/13894
+-  if (CMAKE_GENERATOR STREQUAL "Ninja")
++  if (CMAKE_GENERATOR MATCHES "Ninja")
+     set(TLO_FILES)
+     set(TD_API_TLO_FILE)
+   endif()

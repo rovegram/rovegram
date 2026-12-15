@@ -1,0 +1,1440 @@
+diff --git a/configure b/configure
+index 86a2437265..aab688a632 100755
+--- a/configure
++++ b/configure
+@@ -6517,8 +6517,8 @@ if enabled_any arm aarch64 || enabled_all ppc altivec && enabled asm; then
+     [ $target_os = "darwin" ] && gaspp_as_type="apple-$gaspp_as_type"
+ 
+     test "${as#*gas-preprocessor.pl}" != "$as" ||
+-    test_cmd gas-preprocessor.pl -arch $arch -as-type $gaspp_as_type -- ${as:=$cc} $as_noop &&
+-        gas="${gas:=gas-preprocessor.pl} -arch $arch -as-type $gaspp_as_type -- ${as:=$cc}"
++    test_cmd ../gas-preprocessor/gas-preprocessor.pl -arch $arch -as-type $gaspp_as_type -- ${as:=$cc} $as_noop &&
++        gas="${gas:=../gas-preprocessor/gas-preprocessor.pl} -verbose -arch $arch -as-type $gaspp_as_type -- ${as:=$cc}"
+ 
+     if ! check_gas ; then
+         as=${gas:=$as}
+@@ -7801,26 +7801,6 @@ else
+     disable libglslang libshaderc spirv_library spirv_compiler
+ fi
+ 
+-if enabled x86; then
+-    case $target_os in
+-        freebsd|mingw32*|mingw64*|win32|win64|linux|cygwin*)
+-            ;;
+-        *)
+-            disable ffnvcodec cuvid nvdec nvenc
+-            ;;
+-    esac
+-elif enabled_any aarch64 ppc64 && ! enabled bigendian; then
+-    case $target_os in
+-        linux)
+-            ;;
+-        *)
+-            disable ffnvcodec cuvid nvdec nvenc
+-            ;;
+-    esac
+-else
+-    disable ffnvcodec cuvid nvdec nvenc
+-fi
+-
+ enabled ffnvcodec && enable cuda
+ 
+ enabled nvenc &&
+diff --git a/libavcodec/aac/aacdec_usac.c b/libavcodec/aac/aacdec_usac.c
+index 7af7947a2a..06f23737e9 100644
+--- a/libavcodec/aac/aacdec_usac.c
++++ b/libavcodec/aac/aacdec_usac.c
+@@ -365,6 +365,7 @@ int ff_aac_usac_config_decode(AACDecContext *ac, AVCodecContext *avctx,
+     MPEG4AudioConfig *m4ac = &oc->m4ac;
+     AACUSACConfig *usac = &oc->usac;
+     int elem_id[3 /* SCE, CPE, LFE */];
++    int nb_elems;
+ 
+     int map_pos_set = 0;
+     int nb_elements = 0;
+@@ -460,15 +461,14 @@ int ff_aac_usac_config_decode(AACDecContext *ac, AVCodecContext *avctx,
+ 
+     /* UsacDecoderConfig */
+     elem_id[0] = elem_id[1] = elem_id[2] = 0;
+-    usac->nb_elems = get_escaped_value(gb, 4, 8, 16) + 1;
+-    if (usac->nb_elems > 64) {
++    nb_elems = get_escaped_value(gb, 4, 8, 16) + 1;
++    if (nb_elems > 64) {
+         av_log(ac->avctx, AV_LOG_ERROR, "Too many elements: %i\n",
+-               usac->nb_elems);
+-        usac->nb_elems = 0;
++               nb_elems);
+         return AVERROR(EINVAL);
+     }
+ 
+-    for (int i = 0; i < usac->nb_elems; i++) {
++    for (int i = 0; i < nb_elems; i++) {
+         int map_count = elem_id[0] + elem_id[1] + elem_id[2];
+         AACUsacElemConfig *e = &usac->elems[i];
+         memset(e, 0, sizeof(*e));
+@@ -477,7 +477,6 @@ int ff_aac_usac_config_decode(AACDecContext *ac, AVCodecContext *avctx,
+         if (e->type != ID_USAC_EXT && (map_count + 1) > nb_channels) {
+             av_log(ac->avctx, AV_LOG_ERROR, "Too many channels for the channel "
+                                             "configuration\n");
+-            usac->nb_elems = 0;
+             return AVERROR(EINVAL);
+         }
+         if (map_pos_set && e->type != ID_USAC_EXT &&
+@@ -548,7 +547,6 @@ int ff_aac_usac_config_decode(AACDecContext *ac, AVCodecContext *avctx,
+                                   OC_GLOBAL_HDR, 0);
+     if (ret < 0) {
+         av_log(avctx, AV_LOG_ERROR, "Unable to parse channel config!\n");
+-        usac->nb_elems = 0;
+         return ret;
+     }
+ 
+@@ -587,6 +585,7 @@ int ff_aac_usac_config_decode(AACDecContext *ac, AVCodecContext *avctx,
+ 
+     ac->avctx->profile = AV_PROFILE_AAC_USAC;
+ 
++    usac->nb_elems = nb_elems;
+     ret = ff_aac_usac_reset_state(ac, oc);
+     if (ret < 0)
+         return ret;
+@@ -1887,8 +1886,10 @@ int ff_aac_usac_decode_frame(AVCodecContext *avctx, AACDecContext *ac,
+         ratio_dec = 1;
+     }
+ 
+-    ff_aac_output_configure(ac, ac->oc[1].layout_map, ac->oc[1].layout_map_tags,
+-                            ac->oc[1].status, 0);
++    ret = ff_aac_output_configure(ac, ac->oc[1].layout_map, ac->oc[1].layout_map_tags,
++                                  ac->oc[1].status, 0);
++    if (ret < 0)
++        return ret;
+ 
+     ac->avctx->profile = AV_PROFILE_AAC_USAC;
+ 
+diff --git a/libavcodec/aacsbr_template.c b/libavcodec/aacsbr_template.c
+index b6fa464f93..4f6e291ba2 100644
+--- a/libavcodec/aacsbr_template.c
++++ b/libavcodec/aacsbr_template.c
+@@ -1210,12 +1210,11 @@ int ff_aac_sbr_config_usac(AACDecContext *ac, ChannelElement *che,
+     return 0;
+ }
+ 
+-int ff_aac_sbr_decode_usac_data(AACDecContext *ac, ChannelElement *che,
+-                                AACUsacElemConfig *ue, GetBitContext *gb,
+-                                int sbr_ch, int indep_flag)
++static int read_usac_sbr_data(AACDecContext *ac, SpectralBandReplication *sbr,
++                              AACUsacElemConfig *ue, GetBitContext *gb,
++                              int sbr_ch, int indep_flag)
+ {
+     int ret;
+-    SpectralBandReplication *sbr = get_sbr(che);
+     int info_present = 1;
+     int header_present = 1;
+ 
+@@ -1356,6 +1355,19 @@ int ff_aac_sbr_decode_usac_data(AACDecContext *ac, ChannelElement *che,
+ 
+     return 0;
+ }
++
++int ff_aac_sbr_decode_usac_data(AACDecContext *ac, ChannelElement *che,
++                                AACUsacElemConfig *ue, GetBitContext *gb,
++                                int sbr_ch, int indep_flag)
++{
++    SpectralBandReplication *sbr = get_sbr(che);
++    int ret = read_usac_sbr_data(ac, sbr, ue, gb, sbr_ch, indep_flag);
++
++    if (ret < 0)
++        sbr_turnoff(sbr);
++
++    return ret;
++}
+ #endif
+ 
+ /**
+diff --git a/libavcodec/aom_film_grain.c b/libavcodec/aom_film_grain.c
+index bb60c55774..205e93604f 100644
+--- a/libavcodec/aom_film_grain.c
++++ b/libavcodec/aom_film_grain.c
+@@ -247,7 +247,7 @@ int ff_aom_parse_film_grain_sets(AVFilmGrainAFGS1Params *s,
+                 bits_scaling = get_bits(gb, 2) + 5;
+                 for (i = 0; i < aom->num_y_points; i++) {
+                     y_value += get_bits(gb, bits_inc);
+-                    if (y_value > UINT8_MAX)
++                    if (y_value > UINT8_MAX || i && y_value == aom->y_points[i - 1][0])
+                         goto error;
+                     aom->y_points[i][0] = y_value;
+                     aom->y_points[i][1] = get_bits(gb, bits_scaling);
+@@ -298,7 +298,7 @@ int ff_aom_parse_film_grain_sets(AVFilmGrainAFGS1Params *s,
+                         uv_offset = get_bits(gb, 8);
+                         for (i = 0; i < aom->num_uv_points[uv]; i++) {
+                             uv_value += get_bits(gb, bits_inc);
+-                            if (uv_value > UINT8_MAX)
++                            if (uv_value > UINT8_MAX || i && uv_value == aom->uv_points[uv][i - 1][0])
+                                 goto error;
+                             aom->uv_points[uv][i][0] = uv_value;
+                             aom->uv_points[uv][i][1] = get_bits(gb, bits_scaling) + uv_offset;
+diff --git a/libavcodec/av1dec.c b/libavcodec/av1dec.c
+index 2b3a36aa5c..b65a314fbe 100644
+--- a/libavcodec/av1dec.c
++++ b/libavcodec/av1dec.c
+@@ -707,10 +707,9 @@ static void av1_frame_replace(AV1Frame *dst, const AV1Frame *src)
+ 
+     dst->raw_frame_header = src->raw_frame_header;
+ 
+-    ff_progress_frame_replace(&dst->pf, &src->pf);
+-
+     av_refstruct_replace(&dst->hwaccel_picture_private,
+                           src->hwaccel_picture_private);
++    ff_progress_frame_replace(&dst->pf, &src->pf);
+ 
+     dst->spatial_id = src->spatial_id;
+     dst->temporal_id = src->temporal_id;
+diff --git a/libavcodec/d3d12va_hevc.c b/libavcodec/d3d12va_hevc.c
+index 1bf1faf9cb..b6634bfd87 100644
+--- a/libavcodec/d3d12va_hevc.c
++++ b/libavcodec/d3d12va_hevc.c
+@@ -65,7 +65,8 @@ static int d3d12va_hevc_start_frame(AVCodecContext *avctx,
+ 
+     ctx->used_mask = 0;
+ 
+-    ff_dxva2_hevc_fill_picture_parameters(avctx, (AVDXVAContext *)ctx, &ctx_pic->pp);
++    if (ff_dxva2_hevc_fill_picture_parameters(avctx, (AVDXVAContext *)ctx, &ctx_pic->pp) < 0)
++        return -1;
+ 
+     ff_dxva2_hevc_fill_scaling_lists(avctx, (AVDXVAContext *)ctx, &ctx_pic->qm);
+ 
+diff --git a/libavcodec/decode.c b/libavcodec/decode.c
+index 353f647cf3..6796f6f9f5 100644
+--- a/libavcodec/decode.c
++++ b/libavcodec/decode.c
+@@ -2320,14 +2320,13 @@ int ff_hwaccel_frame_priv_alloc(AVCodecContext *avctx, void **hwaccel_picture_pr
+     av_assert0(!*hwaccel_picture_private);
+ 
+     if (hwaccel->free_frame_priv) {
+-        AVHWFramesContext *frames_ctx;
++        AVHWDeviceContext *device_ctx = NULL;
+ 
+-        if (!avctx->hw_frames_ctx)
+-            return AVERROR(EINVAL);
++        if (avctx->hw_frames_ctx)
++            device_ctx = ((AVHWFramesContext *)avctx->hw_frames_ctx->data)->device_ctx;
+ 
+-        frames_ctx = (AVHWFramesContext *) avctx->hw_frames_ctx->data;
+         *hwaccel_picture_private = av_refstruct_alloc_ext(hwaccel->frame_priv_data_size, 0,
+-                                                          frames_ctx->device_ctx,
++                                                          device_ctx,
+                                                           hwaccel->free_frame_priv);
+     } else {
+         *hwaccel_picture_private = av_refstruct_allocz(hwaccel->frame_priv_data_size);
+diff --git a/libavcodec/dxva2_hevc.c b/libavcodec/dxva2_hevc.c
+index 85698dfcce..c5e3600f21 100644
+--- a/libavcodec/dxva2_hevc.c
++++ b/libavcodec/dxva2_hevc.c
+@@ -57,7 +57,7 @@ static int get_refpic_index(const DXVA_PicParams_HEVC *pp, int surface_index)
+     return 0xff;
+ }
+ 
+-void ff_dxva2_hevc_fill_picture_parameters(const AVCodecContext *avctx, AVDXVAContext *ctx,
++int ff_dxva2_hevc_fill_picture_parameters(const AVCodecContext *avctx, AVDXVAContext *ctx,
+                                     DXVA_PicParams_HEVC *pp)
+ {
+     const HEVCContext *h = avctx->priv_data;
+@@ -143,14 +143,19 @@ void ff_dxva2_hevc_fill_picture_parameters(const AVCodecContext *avctx, AVDXVACo
+     pp->pps_cb_qp_offset            = pps->cb_qp_offset;
+     pp->pps_cr_qp_offset            = pps->cr_qp_offset;
+     if (pps->tiles_enabled_flag) {
++        if (pps->num_tile_columns > FF_ARRAY_ELEMS(pp->column_width_minus1) + 1 ||
++            pps->num_tile_rows    > FF_ARRAY_ELEMS(pp->row_height_minus1) + 1) {
++            av_log((void *)avctx, AV_LOG_ERROR, "Too many tiles\n");
++            return AVERROR(ENOSYS);
++        }
+         pp->num_tile_columns_minus1 = pps->num_tile_columns - 1;
+         pp->num_tile_rows_minus1    = pps->num_tile_rows - 1;
+ 
+         if (!pps->uniform_spacing_flag) {
+-            for (i = 0; i < pps->num_tile_columns; i++)
++            for (i = 0; i < FFMIN(pps->num_tile_columns, FF_ARRAY_ELEMS(pp->column_width_minus1)); i++)
+                 pp->column_width_minus1[i] = pps->column_width[i] - 1;
+ 
+-            for (i = 0; i < pps->num_tile_rows; i++)
++            for (i = 0; i < FFMIN(pps->num_tile_rows, FF_ARRAY_ELEMS(pp->row_height_minus1)); i++)
+                 pp->row_height_minus1[i] = pps->row_height[i] - 1;
+         }
+     }
+@@ -200,6 +205,8 @@ void ff_dxva2_hevc_fill_picture_parameters(const AVCodecContext *avctx, AVDXVACo
+     DO_REF_LIST(LT_CURR, RefPicSetLtCurr);
+ 
+     pp->StatusReportFeedbackNumber = 1 + DXVA_CONTEXT_REPORT_ID(avctx, ctx)++;
++
++    return 0;
+ }
+ 
+ void ff_dxva2_hevc_fill_scaling_lists(const AVCodecContext *avctx, AVDXVAContext *ctx, DXVA_Qmatrix_HEVC *qm)
+@@ -376,7 +383,8 @@ static int dxva2_hevc_start_frame(AVCodecContext *avctx,
+     av_assert0(ctx_pic);
+ 
+     /* Fill up DXVA_PicParams_HEVC */
+-    ff_dxva2_hevc_fill_picture_parameters(avctx, ctx, &ctx_pic->pp);
++    if (ff_dxva2_hevc_fill_picture_parameters(avctx, ctx, &ctx_pic->pp) < 0)
++        return -1;
+ 
+     /* Fill up DXVA_Qmatrix_HEVC */
+     ff_dxva2_hevc_fill_scaling_lists(avctx, ctx, &ctx_pic->qm);
+diff --git a/libavcodec/dxva2_internal.h b/libavcodec/dxva2_internal.h
+index 6cbd0e42d7..31826b073f 100644
+--- a/libavcodec/dxva2_internal.h
++++ b/libavcodec/dxva2_internal.h
+@@ -172,7 +172,7 @@ void ff_dxva2_h264_fill_picture_parameters(const AVCodecContext *avctx, AVDXVACo
+ void ff_dxva2_h264_fill_scaling_lists(const AVCodecContext *avctx, AVDXVAContext *ctx, DXVA_Qmatrix_H264 *qm);
+ 
+ #if CONFIG_HEVC_D3D12VA_HWACCEL || CONFIG_HEVC_D3D11VA_HWACCEL || CONFIG_HEVC_D3D11VA2_HWACCEL || CONFIG_HEVC_DXVA2_HWACCEL
+-void ff_dxva2_hevc_fill_picture_parameters(const AVCodecContext *avctx, AVDXVAContext *ctx, DXVA_PicParams_HEVC *pp);
++int ff_dxva2_hevc_fill_picture_parameters(const AVCodecContext *avctx, AVDXVAContext *ctx, DXVA_PicParams_HEVC *pp);
+ 
+ void ff_dxva2_hevc_fill_scaling_lists(const AVCodecContext *avctx, AVDXVAContext *ctx, DXVA_Qmatrix_HEVC *qm);
+ #endif
+diff --git a/libavcodec/flac_parser.c b/libavcodec/flac_parser.c
+index 9a5f5fd03a..f50b0b262d 100644
+--- a/libavcodec/flac_parser.c
++++ b/libavcodec/flac_parser.c
+@@ -75,6 +75,8 @@ typedef struct FLACHeaderMarker {
+     struct FLACHeaderMarker *next;       /**< next CRC-8 verified header that
+                                               immediately follows this one in
+                                               the bytestream                  */
++    struct FLACHeaderMarker *prev;       /**< CRC-8 verified header that
++                                              immediately precedes this one  */
+     struct FLACHeaderMarker *best_child; /**< following frame header with
+                                               which this frame has the best
+                                               score with                      */
+@@ -321,11 +323,12 @@ static int find_headers_search_validate(FLACParseContext *fpc, int offset)
+                                      &fpc->wrap_buf,
+                                      &fpc->wrap_buf_allocated_size);
+     if (frame_header_is_valid(fpc->avctx, header_buf, &fi)) {
+-        FLACHeaderMarker **end_handle = &fpc->headers;
++        FLACHeaderMarker **end_handle = &fpc->headers, *prev = NULL;
+         int i;
+ 
+         size = 0;
+         while (*end_handle) {
++            prev = *end_handle;
+             end_handle = &(*end_handle)->next;
+             size++;
+         }
+@@ -338,6 +341,7 @@ static int find_headers_search_validate(FLACParseContext *fpc, int offset)
+         }
+         (*end_handle)->fi     = fi;
+         (*end_handle)->offset = offset;
++        (*end_handle)->prev   = prev;
+ 
+         for (i = 0; i < FLAC_MAX_SEQUENTIAL_HEADERS; i++)
+             (*end_handle)->link_penalty[i] = FLAC_HEADER_NOT_PENALIZED_YET;
+@@ -615,15 +619,18 @@ static int score_header(FLACParseContext *fpc, FLACHeaderMarker *header)
+ 
+ static void score_sequences(FLACParseContext *fpc)
+ {
+-    FLACHeaderMarker *curr;
++    FLACHeaderMarker *curr, *last = NULL;
+     int best_score = FLAC_HEADER_NOT_SCORED_YET;
+     /* First pass to clear all old scores. */
+-    for (curr = fpc->headers; curr; curr = curr->next)
++    for (curr = fpc->headers; curr; curr = curr->next) {
+         curr->max_score = FLAC_HEADER_NOT_SCORED_YET;
++        last = curr;
++    }
+ 
+-    /* Do a second pass to score them all. */
+-    for (curr = fpc->headers; curr; curr = curr->next) {
+-        if (score_header(fpc, curr) > best_score) {
++    /* Score from the last header backwards, so the children of each header
++       are already scored and score_header() does not recurse. */
++    for (curr = last; curr; curr = curr->prev) {
++        if (score_header(fpc, curr) >= best_score) {
+             fpc->best_header = curr;
+             best_score       = curr->max_score;
+         }
+@@ -728,6 +735,7 @@ static int flac_parse(AVCodecParserContext *s, AVCodecContext *avctx,
+             curr->offset -= best_child->offset;
+ 
+         best_child->offset = 0;
++        best_child->prev   = NULL;
+         fpc->headers       = best_child;
+         if (fpc->nb_headers_buffered >= FLAC_MIN_HEADERS) {
+             fpc->best_header = best_child;
+@@ -744,6 +752,8 @@ static int flac_parse(AVCodecParserContext *s, AVCodecContext *avctx,
+             fpc->nb_headers_buffered--;
+         }
+         fpc->headers = fpc->best_header->next;
++        if (fpc->headers)
++            fpc->headers->prev = NULL;
+         av_freep(&fpc->best_header);
+         fpc->nb_headers_buffered--;
+     }
+diff --git a/libavcodec/gif.c b/libavcodec/gif.c
+index 132ce07e6c..49dd64a2c5 100644
+--- a/libavcodec/gif.c
++++ b/libavcodec/gif.c
+@@ -300,6 +300,7 @@ static int gif_image_write_image(AVCodecContext *avctx,
+     int x_start = 0, y_start = 0, trans = s->transparent_index;
+     int bcid = -1, honor_transparency = (s->flags & GF_TRANSDIFF) && s->last_frame && !palette;
+     const uint8_t *ptr;
++    int ptr_linesize = linesize;
+     uint32_t shrunk_palette[AVPALETTE_COUNT];
+     uint8_t map[AVPALETTE_COUNT] = { 0 };
+     size_t shrunk_palette_count = 0;
+@@ -402,14 +403,15 @@ static int gif_image_write_image(AVCodecContext *avctx,
+ 
+     if (shrunk_palette_count) {
+         if (!s->shrunk_buf) {
+-            s->shrunk_buf = av_malloc(avctx->height * linesize);
++            s->shrunk_buf = av_malloc(avctx->height * avctx->width);
+             if (!s->shrunk_buf) {
+                 av_log(avctx, AV_LOG_ERROR, "Could not allocated remapped frame buffer.\n");
+                 return AVERROR(ENOMEM);
+             }
+         }
+-        remap_frame_to_palette(buf, linesize, s->shrunk_buf, linesize, avctx->width, avctx->height, map);
+-        ptr = s->shrunk_buf + y_start*linesize + x_start;
++        remap_frame_to_palette(buf, linesize, s->shrunk_buf, avctx->width, avctx->width, avctx->height, map);
++        ptr = s->shrunk_buf + y_start*avctx->width + x_start;
++        ptr_linesize = avctx->width;
+     } else {
+         ptr = buf + y_start*linesize + x_start;
+     }
+@@ -423,13 +425,13 @@ static int gif_image_write_image(AVCodecContext *avctx,
+                 if (ref[x] == ptr[x])
+                     s->tmpl[x] = trans;
+             len += ff_lzw_encode(s->lzw, s->tmpl, width);
+-            ptr += linesize;
++            ptr += ptr_linesize;
+             ref += ref_linesize;
+         }
+     } else {
+         for (y = 0; y < height; y++) {
+             len += ff_lzw_encode(s->lzw, ptr, width);
+-            ptr += linesize;
++            ptr += ptr_linesize;
+         }
+     }
+     len += ff_lzw_encode_flush(s->lzw);
+diff --git a/libavcodec/h264_picture.c b/libavcodec/h264_picture.c
+index aa3d2629c8..53c4927097 100644
+--- a/libavcodec/h264_picture.c
++++ b/libavcodec/h264_picture.c
+@@ -71,9 +71,6 @@ static void h264_copy_picture_params(H264Picture *dst, const H264Picture *src)
+         av_refstruct_replace(&dst->ref_index[i],       src->ref_index[i]);
+     }
+ 
+-    av_refstruct_replace(&dst->hwaccel_picture_private,
+-                          src->hwaccel_picture_private);
+-
+     av_refstruct_replace(&dst->decode_error_flags, src->decode_error_flags);
+ 
+     dst->qscale_table = src->qscale_table;
+@@ -117,6 +114,8 @@ int ff_h264_ref_picture(H264Picture *dst, const H264Picture *src)
+     ret = ff_thread_ref_frame(&dst->tf, &src->tf);
+     if (ret < 0)
+         goto fail;
++    av_refstruct_replace(&dst->hwaccel_picture_private,
++                          src->hwaccel_picture_private);
+ 
+     if (src->needs_fg) {
+         ret = av_frame_ref(dst->f_grain, src->f_grain);
+@@ -144,6 +143,8 @@ int ff_h264_replace_picture(H264Picture *dst, const H264Picture *src)
+     av_assert0(src->tf.f == src->f);
+ 
+     dst->tf.f = dst->f;
++    av_refstruct_replace(&dst->hwaccel_picture_private,
++                          src->hwaccel_picture_private);
+     ret = ff_thread_replace_frame(&dst->tf, &src->tf);
+     if (ret < 0)
+         goto fail;
+@@ -159,6 +160,7 @@ int ff_h264_replace_picture(H264Picture *dst, const H264Picture *src)
+ 
+     return 0;
+ fail:
++    av_refstruct_unref(&dst->hwaccel_picture_private);
+     ff_h264_unref_picture(dst);
+     return ret;
+ }
+diff --git a/libavcodec/hevc/ps.c b/libavcodec/hevc/ps.c
+index abf3dda7e9..a2a0a058d0 100644
+--- a/libavcodec/hevc/ps.c
++++ b/libavcodec/hevc/ps.c
+@@ -1921,11 +1921,10 @@ static void delta_dlt(GetBitContext *gb, HEVCPPS *pps)
+             len = av_log2(max_diff) + 1;
+             min_diff_minus1 = get_bits(gb, len);
+         }
+-        if (max_diff > (min_diff_minus1 + 1))
+-            for (int k = 1; k < num_val_delta_dlt; k++) {
+-                len = av_log2(max_diff - (min_diff_minus1 + 1)) + 1;
+-                skip_bits(gb, len); // delta_val_diff_minus_min
+-            }
++        if (max_diff > (min_diff_minus1 + 1)) {
++            len = av_log2(max_diff - (min_diff_minus1 + 1)) + 1;
++            skip_bits_long(gb, (num_val_delta_dlt - 1) * len); // delta_val_diff_minus_min
++        }
+     }
+ }
+ 
+@@ -1941,8 +1940,7 @@ static int pps_3d_extension(GetBitContext *gb, AVCodecContext *avctx,
+             if (get_bits1(gb)) { // dlt_flag[i]
+                 if (!get_bits1(gb)) { // dlt_pred_flag[i]
+                     if (get_bits1(gb)) { // dlt_val_flags_present_flag[i]
+-                        for (int j = 0; j <= ((1 << (pps->pps_bit_depth_for_depth_layers_minus8 + 8)) - 1); j++)
+-                            skip_bits1(gb); // dlt_value_flag[i][j]
++                        skip_bits_long(gb, 1 << (pps->pps_bit_depth_for_depth_layers_minus8 + 8)); // dlt_value_flag[i][j]
+                     } else
+                         delta_dlt(gb, pps);
+                 }
+diff --git a/libavcodec/hwaccel_internal.h b/libavcodec/hwaccel_internal.h
+index 7224406815..64c865e858 100644
+--- a/libavcodec/hwaccel_internal.h
++++ b/libavcodec/hwaccel_internal.h
+@@ -101,9 +101,9 @@ typedef struct FFHWAccel {
+     /**
+      * Size of per-frame hardware accelerator private data.
+      *
+-     * Private data is allocated with av_mallocz() before
+-     * AVCodecContext.get_buffer() and deallocated after
+-     * AVCodecContext.release_buffer().
++     * Private data is allocated with ff_hwaccel_frame_priv_alloc() and
++     * released before the frame, so free_frame_priv() can still use the
++     * frame's device context.
+      */
+     int frame_priv_data_size;
+ 
+@@ -154,7 +154,8 @@ typedef struct FFHWAccel {
+     /**
+      * Callback to free the hwaccel-specific frame data.
+      *
+-     * @param hwctx a pointer to an AVHWDeviceContext.
++     * @param hwctx a pointer to an AVHWDeviceContext, NULL when the decoder
++     *              has no hw_frames_ctx.
+      * @param data the per-frame hardware accelerator private data to be freed.
+      */
+     void (*free_frame_priv)(AVRefStructOpaque hwctx, void *data);
+diff --git a/libavcodec/mjpegdec.c b/libavcodec/mjpegdec.c
+index 33c31ad6aa..54263f69b6 100644
+--- a/libavcodec/mjpegdec.c
++++ b/libavcodec/mjpegdec.c
+@@ -757,6 +757,7 @@ int ff_mjpeg_decode_sof(MJpegDecodeContext *s)
+                 s->avctx->pix_fmt,
+                 AV_PIX_FMT_NONE,
+             };
++            av_refstruct_unref(&s->hwaccel_picture_private);
+             s->hwaccel_pix_fmt = ff_get_format(s->avctx, pix_fmts);
+             if (s->hwaccel_pix_fmt < 0)
+                 return AVERROR(EINVAL);
+@@ -2930,6 +2931,7 @@ av_cold int ff_mjpeg_decode_end(AVCodecContext *avctx)
+         av_log(avctx, AV_LOG_INFO, "Single field\n");
+     }
+ 
++    av_freep(&s->hwaccel_picture_private);
+     av_frame_free(&s->picture);
+     s->picture_ptr = NULL;
+ 
+@@ -2952,7 +2954,6 @@ av_cold int ff_mjpeg_decode_end(AVCodecContext *avctx)
+ 
+     reset_icc_profile(s);
+ 
+-    av_freep(&s->hwaccel_picture_private);
+     av_freep(&s->jls_state);
+ 
+     return 0;
+diff --git a/libavcodec/mpegaudiodec_template.c b/libavcodec/mpegaudiodec_template.c
+index 08b79312c6..f68ea5b1ad 100644
+--- a/libavcodec/mpegaudiodec_template.c
++++ b/libavcodec/mpegaudiodec_template.c
+@@ -1474,7 +1474,9 @@ static int mp_decode_frame(MPADecodeContext *s, OUT_INT **samples,
+     int i, nb_frames, ch, ret;
+     OUT_INT *samples_ptr;
+ 
+-    init_get_bits(&s->gb, buf + HEADER_SIZE, (buf_size - HEADER_SIZE) * 8);
++    ret = init_get_bits8(&s->gb, buf + HEADER_SIZE, buf_size - HEADER_SIZE);
++    if (ret < 0)
++        return ret;
+     if (s->error_protection)
+         s->crc = get_bits(&s->gb, 16);
+ 
+diff --git a/libavcodec/mpegpicture.c b/libavcodec/mpegpicture.c
+index 3f32fe8773..569243fde9 100644
+--- a/libavcodec/mpegpicture.c
++++ b/libavcodec/mpegpicture.c
+@@ -32,11 +32,10 @@ static void mpv_pic_reset(AVRefStructOpaque unused, void *obj)
+ {
+     MPVPicture *pic = obj;
+ 
++    av_refstruct_unref(&pic->hwaccel_picture_private);
+     av_frame_unref(pic->f);
+     ff_thread_progress_reset(&pic->progress);
+ 
+-    av_refstruct_unref(&pic->hwaccel_picture_private);
+-
+     av_refstruct_unref(&pic->mbskip_table);
+     av_refstruct_unref(&pic->qscale_table_base);
+     av_refstruct_unref(&pic->mb_type_base);
+diff --git a/libavcodec/nvdec.c b/libavcodec/nvdec.c
+index 0774fb4d5e..77672ec5be 100644
+--- a/libavcodec/nvdec.c
++++ b/libavcodec/nvdec.c
+@@ -579,6 +579,7 @@ int ff_nvdec_start_frame(AVCodecContext *avctx, AVFrame *frame)
+     NVDECFrame *cf = NULL;
+     int ret;
+ 
++    ctx->bitstream     = NULL;
+     ctx->bitstream_len = 0;
+     ctx->nb_slices     = 0;
+ 
+diff --git a/libavcodec/vaapi_av1.c b/libavcodec/vaapi_av1.c
+index b8f5472c14..16646830af 100644
+--- a/libavcodec/vaapi_av1.c
++++ b/libavcodec/vaapi_av1.c
+@@ -452,6 +452,7 @@ const FFHWAccel ff_av1_vaapi_hwaccel = {
+     .end_frame            = vaapi_av1_end_frame,
+     .decode_slice         = vaapi_av1_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = ff_vaapi_decode_free_frame_priv,
+     .init                 = vaapi_av1_decode_init,
+     .uninit               = vaapi_av1_decode_uninit,
+     .frame_params         = ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_decode.c b/libavcodec/vaapi_decode.c
+index 4ac2df5b43..e7f5545dba 100644
+--- a/libavcodec/vaapi_decode.c
++++ b/libavcodec/vaapi_decode.c
+@@ -135,34 +135,44 @@ int ff_vaapi_decode_make_slice_buffer(AVCodecContext *avctx,
+     return 0;
+ }
+ 
+-static void ff_vaapi_decode_destroy_buffers(AVCodecContext *avctx,
++static void ff_vaapi_decode_destroy_buffers(void *logctx, VADisplay display,
+                                             VAAPIDecodePicture *pic)
+ {
+-    VAAPIDecodeContext *ctx = avctx->internal->hwaccel_priv_data;
+     VAStatus vas;
+     int i;
+ 
+     for (i = 0; i < pic->nb_param_buffers; i++) {
+-        vas = vaDestroyBuffer(ctx->hwctx->display,
+-                              pic->param_buffers[i]);
++        vas = vaDestroyBuffer(display, pic->param_buffers[i]);
+         if (vas != VA_STATUS_SUCCESS) {
+-            av_log(avctx, AV_LOG_ERROR, "Failed to destroy "
++            av_log(logctx, AV_LOG_ERROR, "Failed to destroy "
+                    "parameter buffer %#x: %d (%s).\n",
+                    pic->param_buffers[i], vas, vaErrorStr(vas));
+         }
+     }
+ 
+     for (i = 0; i < 2 * pic->nb_slices; i++) {
+-        vas = vaDestroyBuffer(ctx->hwctx->display,
+-                              pic->slice_buffers[i]);
++        vas = vaDestroyBuffer(display, pic->slice_buffers[i]);
+         if (vas != VA_STATUS_SUCCESS) {
+-            av_log(avctx, AV_LOG_ERROR, "Failed to destroy slice "
++            av_log(logctx, AV_LOG_ERROR, "Failed to destroy slice "
+                    "slice buffer %#x: %d (%s).\n",
+                    pic->slice_buffers[i], vas, vaErrorStr(vas));
+         }
+     }
+ }
+ 
++static void vaapi_decode_free_buffers(void *logctx, VADisplay display,
++                                      VAAPIDecodePicture *pic)
++{
++    ff_vaapi_decode_destroy_buffers(logctx, display, pic);
++
++    pic->nb_param_buffers           = 0;
++    pic->nb_param_buffers_allocated = 0;
++    av_freep(&pic->param_buffers);
++    pic->nb_slices                  = 0;
++    pic->nb_slice_buffers_allocated = 0;
++    av_freep(&pic->slice_buffers);
++}
++
+ int ff_vaapi_decode_issue(AVCodecContext *avctx,
+                           VAAPIDecodePicture *pic)
+ {
+@@ -219,7 +229,7 @@ int ff_vaapi_decode_issue(AVCodecContext *avctx,
+ 
+     if (CONFIG_VAAPI_1 || ctx->hwctx->driver_quirks &
+         AV_VAAPI_DRIVER_QUIRK_RENDER_PARAM_BUFFERS)
+-        ff_vaapi_decode_destroy_buffers(avctx, pic);
++        ff_vaapi_decode_destroy_buffers(avctx, ctx->hwctx->display, pic);
+ 
+     err = 0;
+     goto exit;
+@@ -231,7 +241,7 @@ fail_with_picture:
+                "after error: %d (%s).\n", vas, vaErrorStr(vas));
+     }
+ fail:
+-    ff_vaapi_decode_destroy_buffers(avctx, pic);
++    ff_vaapi_decode_destroy_buffers(avctx, ctx->hwctx->display, pic);
+ fail_at_end:
+ exit:
+     pic->nb_param_buffers           = 0;
+@@ -247,18 +257,21 @@ exit:
+ int ff_vaapi_decode_cancel(AVCodecContext *avctx,
+                            VAAPIDecodePicture *pic)
+ {
+-    ff_vaapi_decode_destroy_buffers(avctx, pic);
++    VAAPIDecodeContext *ctx = avctx->internal->hwaccel_priv_data;
+ 
+-    pic->nb_param_buffers           = 0;
+-    pic->nb_param_buffers_allocated = 0;
+-    av_freep(&pic->param_buffers);
+-    pic->nb_slices                  = 0;
+-    pic->nb_slice_buffers_allocated = 0;
+-    av_freep(&pic->slice_buffers);
++    vaapi_decode_free_buffers(avctx, ctx->hwctx->display, pic);
+ 
+     return 0;
+ }
+ 
++void ff_vaapi_decode_free_frame_priv(AVRefStructOpaque hwctx, void *data)
++{
++    AVHWDeviceContext    *device_ctx = hwctx.nc;
++    AVVAAPIDeviceContext *vactx      = device_ctx->hwctx;
++
++    vaapi_decode_free_buffers(device_ctx, vactx->display, data);
++}
++
+ static const struct {
+     uint32_t fourcc;
+     enum AVPixelFormat pix_fmt;
+diff --git a/libavcodec/vaapi_decode.h b/libavcodec/vaapi_decode.h
+index 7813473c98..2c696c7891 100644
+--- a/libavcodec/vaapi_decode.h
++++ b/libavcodec/vaapi_decode.h
+@@ -24,6 +24,7 @@
+ #include "libavutil/frame.h"
+ #include "libavutil/hwcontext.h"
+ #include "libavutil/hwcontext_vaapi.h"
++#include "libavutil/refstruct.h"
+ 
+ #include "avcodec.h"
+ 
+@@ -79,6 +80,7 @@ int ff_vaapi_decode_issue(AVCodecContext *avctx,
+                           VAAPIDecodePicture *pic);
+ int ff_vaapi_decode_cancel(AVCodecContext *avctx,
+                            VAAPIDecodePicture *pic);
++void ff_vaapi_decode_free_frame_priv(AVRefStructOpaque hwctx, void *data);
+ 
+ int ff_vaapi_decode_init(AVCodecContext *avctx);
+ int ff_vaapi_decode_uninit(AVCodecContext *avctx);
+diff --git a/libavcodec/vaapi_h264.c b/libavcodec/vaapi_h264.c
+index 7f00da09fc..32ecc97c66 100644
+--- a/libavcodec/vaapi_h264.c
++++ b/libavcodec/vaapi_h264.c
+@@ -403,6 +403,7 @@ const FFHWAccel ff_h264_vaapi_hwaccel = {
+     .end_frame            = &vaapi_h264_end_frame,
+     .decode_slice         = &vaapi_h264_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_hevc.c b/libavcodec/vaapi_hevc.c
+index 878f7965c4..494c916188 100644
+--- a/libavcodec/vaapi_hevc.c
++++ b/libavcodec/vaapi_hevc.c
+@@ -214,13 +214,18 @@ static int vaapi_hevc_start_frame(AVCodecContext          *avctx,
+     fill_vaapi_reference_frames(h, l, pic_param);
+ 
+     if (pps->tiles_enabled_flag) {
++        if (pps->num_tile_columns > FF_ARRAY_ELEMS(pic_param->column_width_minus1) + 1 ||
++            pps->num_tile_rows    > FF_ARRAY_ELEMS(pic_param->row_height_minus1) + 1) {
++            av_log(avctx, AV_LOG_ERROR, "Too many tiles\n");
++            return AVERROR(ENOSYS);
++        }
+         pic_param->num_tile_columns_minus1 = pps->num_tile_columns - 1;
+         pic_param->num_tile_rows_minus1    = pps->num_tile_rows - 1;
+ 
+-        for (i = 0; i < pps->num_tile_columns; i++)
++        for (i = 0; i < FFMIN(pps->num_tile_columns, FF_ARRAY_ELEMS(pic_param->column_width_minus1)); i++)
+             pic_param->column_width_minus1[i] = pps->column_width[i] - 1;
+ 
+-        for (i = 0; i < pps->num_tile_rows; i++)
++        for (i = 0; i < FFMIN(pps->num_tile_rows, FF_ARRAY_ELEMS(pic_param->row_height_minus1)); i++)
+             pic_param->row_height_minus1[i] = pps->row_height[i] - 1;
+     }
+ 
+@@ -665,6 +670,7 @@ const FFHWAccel ff_hevc_vaapi_hwaccel = {
+     .end_frame            = vaapi_hevc_end_frame,
+     .decode_slice         = vaapi_hevc_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePictureHEVC),
++    .free_frame_priv      = ff_vaapi_decode_free_frame_priv,
+     .init                 = ff_vaapi_decode_init,
+     .uninit               = ff_vaapi_decode_uninit,
+     .frame_params         = ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_mjpeg.c b/libavcodec/vaapi_mjpeg.c
+index c8b59b8afa..bc05e336a6 100644
+--- a/libavcodec/vaapi_mjpeg.c
++++ b/libavcodec/vaapi_mjpeg.c
+@@ -152,6 +152,7 @@ const FFHWAccel ff_mjpeg_vaapi_hwaccel = {
+     .end_frame            = &vaapi_mjpeg_end_frame,
+     .decode_slice         = &vaapi_mjpeg_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_mpeg2.c b/libavcodec/vaapi_mpeg2.c
+index 925f0db1ba..9fb4a5b038 100644
+--- a/libavcodec/vaapi_mpeg2.c
++++ b/libavcodec/vaapi_mpeg2.c
+@@ -184,6 +184,7 @@ const FFHWAccel ff_mpeg2_vaapi_hwaccel = {
+     .end_frame            = &vaapi_mpeg2_end_frame,
+     .decode_slice         = &vaapi_mpeg2_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_mpeg4.c b/libavcodec/vaapi_mpeg4.c
+index d936a290cd..81f0f357ad 100644
+--- a/libavcodec/vaapi_mpeg4.c
++++ b/libavcodec/vaapi_mpeg4.c
+@@ -192,6 +192,7 @@ const FFHWAccel ff_mpeg4_vaapi_hwaccel = {
+     .end_frame            = &vaapi_mpeg4_end_frame,
+     .decode_slice         = &vaapi_mpeg4_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+@@ -210,6 +211,7 @@ const FFHWAccel ff_h263_vaapi_hwaccel = {
+     .end_frame            = &vaapi_mpeg4_end_frame,
+     .decode_slice         = &vaapi_mpeg4_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_vc1.c b/libavcodec/vaapi_vc1.c
+index a3dd3140e2..f518e2ee26 100644
+--- a/libavcodec/vaapi_vc1.c
++++ b/libavcodec/vaapi_vc1.c
+@@ -515,6 +515,7 @@ const FFHWAccel ff_wmv3_vaapi_hwaccel = {
+     .end_frame            = &vaapi_vc1_end_frame,
+     .decode_slice         = &vaapi_vc1_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+@@ -532,6 +533,7 @@ const FFHWAccel ff_vc1_vaapi_hwaccel = {
+     .end_frame            = &vaapi_vc1_end_frame,
+     .decode_slice         = &vaapi_vc1_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_vp8.c b/libavcodec/vaapi_vp8.c
+index b9b1f2aa51..ec226d5386 100644
+--- a/libavcodec/vaapi_vp8.c
++++ b/libavcodec/vaapi_vp8.c
+@@ -230,6 +230,7 @@ const FFHWAccel ff_vp8_vaapi_hwaccel = {
+     .end_frame            = &vaapi_vp8_end_frame,
+     .decode_slice         = &vaapi_vp8_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_vp9.c b/libavcodec/vaapi_vp9.c
+index 7d57f340e0..f113de96ef 100644
+--- a/libavcodec/vaapi_vp9.c
++++ b/libavcodec/vaapi_vp9.c
+@@ -178,6 +178,7 @@ const FFHWAccel ff_vp9_vaapi_hwaccel = {
+     .end_frame            = vaapi_vp9_end_frame,
+     .decode_slice         = vaapi_vp9_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePicture),
++    .free_frame_priv      = ff_vaapi_decode_free_frame_priv,
+     .init                 = ff_vaapi_decode_init,
+     .uninit               = ff_vaapi_decode_uninit,
+     .frame_params         = ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vaapi_vvc.c b/libavcodec/vaapi_vvc.c
+index 908db7bfab..4800caae03 100644
+--- a/libavcodec/vaapi_vvc.c
++++ b/libavcodec/vaapi_vvc.c
+@@ -650,6 +650,7 @@ const FFHWAccel ff_vvc_vaapi_hwaccel = {
+     .end_frame            = &vaapi_vvc_end_frame,
+     .decode_slice         = &vaapi_vvc_decode_slice,
+     .frame_priv_data_size = sizeof(VAAPIDecodePictureVVC),
++    .free_frame_priv      = &ff_vaapi_decode_free_frame_priv,
+     .init                 = &ff_vaapi_decode_init,
+     .uninit               = &ff_vaapi_decode_uninit,
+     .frame_params         = &ff_vaapi_common_frame_params,
+diff --git a/libavcodec/vdpau.c b/libavcodec/vdpau.c
+index e99ac5338d..2c13113551 100644
+--- a/libavcodec/vdpau.c
++++ b/libavcodec/vdpau.c
+@@ -349,6 +349,13 @@ int ff_vdpau_common_end_frame(AVCodecContext *avctx, AVFrame *frame,
+     return vdpau_error(status);
+ }
+ 
++void ff_vdpau_free_frame_priv(AVRefStructOpaque hwctx, void *data)
++{
++    struct vdpau_picture_context *pic_ctx = data;
++
++    av_freep(&pic_ctx->bitstream_buffers);
++}
++
+ #if CONFIG_MPEG1_VDPAU_HWACCEL || \
+     CONFIG_MPEG2_VDPAU_HWACCEL || CONFIG_MPEG4_VDPAU_HWACCEL || \
+     CONFIG_VC1_VDPAU_HWACCEL   || CONFIG_WMV3_VDPAU_HWACCEL
+diff --git a/libavcodec/vdpau_av1.c b/libavcodec/vdpau_av1.c
+index b7e7fa8b0c..aaf8cd57c0 100644
+--- a/libavcodec/vdpau_av1.c
++++ b/libavcodec/vdpau_av1.c
+@@ -362,6 +362,7 @@ const FFHWAccel ff_av1_vdpau_hwaccel = {
+     .end_frame      = vdpau_av1_end_frame,
+     .decode_slice   = vdpau_av1_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_av1_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .frame_params   = ff_vdpau_common_frame_params,
+diff --git a/libavcodec/vdpau_h264.c b/libavcodec/vdpau_h264.c
+index 51c7e99900..df0ae7d5c8 100644
+--- a/libavcodec/vdpau_h264.c
++++ b/libavcodec/vdpau_h264.c
+@@ -271,6 +271,7 @@ const FFHWAccel ff_h264_vdpau_hwaccel = {
+     .end_frame      = vdpau_h264_end_frame,
+     .decode_slice   = vdpau_h264_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_h264_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .frame_params   = ff_vdpau_common_frame_params,
+diff --git a/libavcodec/vdpau_hevc.c b/libavcodec/vdpau_hevc.c
+index 1a92c32b27..4fa06edd63 100644
+--- a/libavcodec/vdpau_hevc.c
++++ b/libavcodec/vdpau_hevc.c
+@@ -150,6 +150,11 @@ static int vdpau_hevc_start_frame(AVCodecContext *avctx,
+     info->tiles_enabled_flag = pps->tiles_enabled_flag;
+     info->entropy_coding_sync_enabled_flag = pps->entropy_coding_sync_enabled_flag;
+     if (info->tiles_enabled_flag) {
++        if (pps->num_tile_columns > FF_ARRAY_ELEMS(info->column_width_minus1) ||
++            pps->num_tile_rows    > FF_ARRAY_ELEMS(info->row_height_minus1)) {
++            av_log(avctx, AV_LOG_ERROR, "Too many tiles\n");
++            return AVERROR(ENOSYS);
++        }
+         /* Only valid if tiles_enabled_flag is set. Ignored otherwise. */
+         info->num_tile_columns_minus1 = pps->num_tile_columns - 1;
+         /* Only valid if tiles_enabled_flag is set. Ignored otherwise. */
+@@ -551,6 +556,7 @@ const FFHWAccel ff_hevc_vdpau_hwaccel = {
+     .end_frame      = vdpau_hevc_end_frame,
+     .decode_slice   = vdpau_hevc_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_hevc_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .frame_params   = ff_vdpau_common_frame_params,
+diff --git a/libavcodec/vdpau_internal.h b/libavcodec/vdpau_internal.h
+index 347576e0c3..8a4ed13d1a 100644
+--- a/libavcodec/vdpau_internal.h
++++ b/libavcodec/vdpau_internal.h
+@@ -30,6 +30,7 @@
+ #include "libavutil/frame.h"
+ #include "libavutil/hwcontext.h"
+ #include "libavutil/hwcontext_vdpau.h"
++#include "libavutil/refstruct.h"
+ 
+ #include "avcodec.h"
+ #include "vdpau.h"
+@@ -125,6 +126,7 @@ int ff_vdpau_common_start_frame(struct vdpau_picture_context *pic,
+                                 const uint8_t *buffer, uint32_t size);
+ int ff_vdpau_common_end_frame(AVCodecContext *avctx, AVFrame *frame,
+                               struct vdpau_picture_context *pic);
++void ff_vdpau_free_frame_priv(AVRefStructOpaque hwctx, void *data);
+ int ff_vdpau_mpeg_end_frame(AVCodecContext *avctx);
+ int ff_vdpau_add_buffer(struct vdpau_picture_context *pic, const uint8_t *buf,
+                         uint32_t buf_size);
+diff --git a/libavcodec/vdpau_mpeg12.c b/libavcodec/vdpau_mpeg12.c
+index 4d16f18089..b9cf03ecae 100644
+--- a/libavcodec/vdpau_mpeg12.c
++++ b/libavcodec/vdpau_mpeg12.c
+@@ -116,6 +116,7 @@ const FFHWAccel ff_mpeg1_vdpau_hwaccel = {
+     .end_frame      = ff_vdpau_mpeg_end_frame,
+     .decode_slice   = vdpau_mpeg_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_mpeg1_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .priv_data_size = sizeof(VDPAUContext),
+@@ -151,6 +152,7 @@ const FFHWAccel ff_mpeg2_vdpau_hwaccel = {
+     .end_frame      = ff_vdpau_mpeg_end_frame,
+     .decode_slice   = vdpau_mpeg_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_mpeg2_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .frame_params   = ff_vdpau_common_frame_params,
+diff --git a/libavcodec/vdpau_mpeg4.c b/libavcodec/vdpau_mpeg4.c
+index 668720a231..a5a480a7b8 100644
+--- a/libavcodec/vdpau_mpeg4.c
++++ b/libavcodec/vdpau_mpeg4.c
+@@ -121,6 +121,7 @@ const FFHWAccel ff_mpeg4_vdpau_hwaccel = {
+     .end_frame      = ff_vdpau_mpeg_end_frame,
+     .decode_slice   = vdpau_mpeg4_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_mpeg4_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .frame_params   = ff_vdpau_common_frame_params,
+diff --git a/libavcodec/vdpau_vc1.c b/libavcodec/vdpau_vc1.c
+index a5fd8156f4..fecd5f1da4 100644
+--- a/libavcodec/vdpau_vc1.c
++++ b/libavcodec/vdpau_vc1.c
+@@ -148,6 +148,7 @@ const FFHWAccel ff_wmv3_vdpau_hwaccel = {
+     .end_frame      = ff_vdpau_mpeg_end_frame,
+     .decode_slice   = vdpau_vc1_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_vc1_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .frame_params   = ff_vdpau_common_frame_params,
+@@ -165,6 +166,7 @@ const FFHWAccel ff_vc1_vdpau_hwaccel = {
+     .end_frame      = ff_vdpau_mpeg_end_frame,
+     .decode_slice   = vdpau_vc1_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_vc1_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .frame_params   = ff_vdpau_common_frame_params,
+diff --git a/libavcodec/vdpau_vp9.c b/libavcodec/vdpau_vp9.c
+index 7b3c1ff4d7..83a17ed74d 100644
+--- a/libavcodec/vdpau_vp9.c
++++ b/libavcodec/vdpau_vp9.c
+@@ -232,6 +232,7 @@ const FFHWAccel ff_vp9_vdpau_hwaccel = {
+     .end_frame      = vdpau_vp9_end_frame,
+     .decode_slice   = vdpau_vp9_decode_slice,
+     .frame_priv_data_size = sizeof(struct vdpau_picture_context),
++    .free_frame_priv = ff_vdpau_free_frame_priv,
+     .init           = vdpau_vp9_init,
+     .uninit         = ff_vdpau_common_uninit,
+     .frame_params   = ff_vdpau_common_frame_params,
+diff --git a/libavcodec/vorbis_parser.c b/libavcodec/vorbis_parser.c
+index 88b81fcb53..844faffa14 100644
+--- a/libavcodec/vorbis_parser.c
++++ b/libavcodec/vorbis_parser.c
+@@ -304,6 +304,7 @@ AVVorbisParseContext *av_vorbis_parse_init(const uint8_t *extradata,
+ 
+ typedef struct VorbisParseContext {
+     AVVorbisParseContext *vp;
++    int extradata_parsed;
+ } VorbisParseContext;
+ 
+ static int vorbis_parse(AVCodecParserContext *s1, AVCodecContext *avctx,
+@@ -313,8 +314,9 @@ static int vorbis_parse(AVCodecParserContext *s1, AVCodecContext *avctx,
+     VorbisParseContext *s = s1->priv_data;
+     int duration;
+ 
+-    if (!s->vp && avctx->extradata && avctx->extradata_size) {
++    if (!s->extradata_parsed && avctx->extradata && avctx->extradata_size) {
+         s->vp = av_vorbis_parse_init(avctx->extradata, avctx->extradata_size);
++        s->extradata_parsed = 1;
+     }
+     if (!s->vp)
+         goto end;
+diff --git a/libavcodec/vp8.c b/libavcodec/vp8.c
+index 0395933dfe..e6a29f8202 100644
+--- a/libavcodec/vp8.c
++++ b/libavcodec/vp8.c
+@@ -2868,10 +2868,10 @@ av_cold int ff_vp8_decode_init(AVCodecContext *avctx)
+ #if HAVE_THREADS
+ static void vp8_replace_frame(VP8Frame *dst, const VP8Frame *src)
+ {
+-    ff_progress_frame_replace(&dst->tf, &src->tf);
+-    av_refstruct_replace(&dst->seg_map, src->seg_map);
+     av_refstruct_replace(&dst->hwaccel_picture_private,
+                           src->hwaccel_picture_private);
++    ff_progress_frame_replace(&dst->tf, &src->tf);
++    av_refstruct_replace(&dst->seg_map, src->seg_map);
+ }
+ 
+ #define REBASE(pic) ((pic) ? (pic) - &s_src->frames[0] + &s->frames[0] : NULL)
+diff --git a/libavcodec/vp9.c b/libavcodec/vp9.c
+index f8289bbaba..6d2dad0caf 100644
+--- a/libavcodec/vp9.c
++++ b/libavcodec/vp9.c
+@@ -150,6 +150,8 @@ static void vp9_frame_replace(VP9Frame *dst, const VP9Frame *src)
+     av_refstruct_replace(&dst->header_ref, src->header_ref);
+     dst->frame_header = src->frame_header;
+ 
++    av_refstruct_replace(&dst->hwaccel_picture_private,
++                          src->hwaccel_picture_private);
+     ff_progress_frame_replace(&dst->tf, &src->tf);
+ 
+     av_refstruct_replace(&dst->extradata, src->extradata);
+@@ -157,9 +159,6 @@ static void vp9_frame_replace(VP9Frame *dst, const VP9Frame *src)
+     dst->segmentation_map = src->segmentation_map;
+     dst->mv = src->mv;
+     dst->uses_2pass = src->uses_2pass;
+-
+-    av_refstruct_replace(&dst->hwaccel_picture_private,
+-                          src->hwaccel_picture_private);
+ }
+ 
+ static int update_size(AVCodecContext *avctx, int w, int h)
+diff --git a/libavcodec/vvc/refs.c b/libavcodec/vvc/refs.c
+index 77391abd7b..d5bbc5abf3 100644
+--- a/libavcodec/vvc/refs.c
++++ b/libavcodec/vvc/refs.c
+@@ -51,6 +51,7 @@ void ff_vvc_unref_frame(VVCFrameContext *fc, VVCFrame *frame, int flags)
+     if (!(frame->flags & ~VVC_FRAME_FLAG_CORRUPT))
+         frame->flags = 0;
+     if (!frame->flags) {
++        av_refstruct_unref(&frame->hwaccel_picture_private);
+         av_frame_unref(frame->frame);
+ 
+         if (frame->needs_fg) {
+@@ -69,7 +70,6 @@ void ff_vvc_unref_frame(VVCFrameContext *fc, VVCFrame *frame, int flags)
+         av_refstruct_unref(&frame->rpl_tab);
+ 
+         frame->collocated_ref = NULL;
+-        av_refstruct_unref(&frame->hwaccel_picture_private);
+     }
+ }
+ 
+diff --git a/libavformat/isom.h b/libavformat/isom.h
+index c7264defb6..4c5402223d 100644
+--- a/libavformat/isom.h
++++ b/libavformat/isom.h
+@@ -357,6 +357,8 @@ typedef struct MOVContext {
+     int has_looked_for_mfra;
+     int use_tfdt;
+     MOVFragmentIndex frag_index;
++    uint8_t *pssh_side_data;
++    unsigned int pssh_side_data_allocated;
+     int atom_depth;
+     unsigned int aax_mode;  ///< 'aax' file has been detected
+     uint8_t file_key[20];
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 2941455937..9aecf398e1 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -1822,6 +1822,8 @@ static int update_frag_index(MOVContext *c, int64_t offset)
+     if (index < c->frag_index.nb_items)
+         memmove(c->frag_index.item + index + 1, c->frag_index.item + index,
+                 (c->frag_index.nb_items - index) * sizeof(*c->frag_index.item));
++    if (index <= c->frag_index.current)
++        c->frag_index.current++;
+ 
+     item = &c->frag_index.item[index];
+     item->headers_read = 0;
+@@ -5837,7 +5839,6 @@ static int mov_read_trun(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     int64_t prev_dts = AV_NOPTS_VALUE;
+     int next_frag_index = -1, index_entry_pos;
+     size_t requested_size;
+-    size_t old_allocated_size;
+     AVIndexEntry *new_entries;
+     MOVFragmentStreamInfo * frag_stream_info;
+ 
+@@ -5983,7 +5984,6 @@ static int mov_read_trun(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     sti->index_entries= new_entries;
+ 
+     requested_size = (sti->nb_index_entries + entries) * sizeof(*sc->tts_data);
+-    old_allocated_size = sc->tts_allocated_size;
+     tts_data = av_fast_realloc(sc->tts_data, &sc->tts_allocated_size,
+                                 requested_size);
+     if (!tts_data)
+@@ -5993,8 +5993,9 @@ static int mov_read_trun(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     // In case there were samples without time to sample entries, ensure they get
+     // zero valued entries. This ensures clips which mix boxes with and
+     // without time to sample entries don't pickup uninitialized data.
+-    memset((uint8_t*)(sc->tts_data) + old_allocated_size, 0,
+-           sc->tts_allocated_size - old_allocated_size);
++    if (sc->tts_count < sti->nb_index_entries)
++        memset(sc->tts_data + sc->tts_count, 0,
++               sizeof(*sc->tts_data) * (sti->nb_index_entries - sc->tts_count));
+ 
+     if (index_entry_pos < sti->nb_index_entries) {
+         // Make hole in index_entries and tts_data for new samples
+@@ -6004,7 +6005,7 @@ static int mov_read_trun(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+                 (sti->nb_index_entries - index_entry_pos));
+         memmove(sc->tts_data + index_entry_pos + entries,
+                 sc->tts_data + index_entry_pos,
+-                sizeof(*sc->tts_data) * (sc->tts_count - index_entry_pos));
++                sizeof(*sc->tts_data) * (sti->nb_index_entries - index_entry_pos));
+         if (index_entry_pos < sc->current_sample) {
+             sc->current_sample += entries;
+         }
+@@ -7925,12 +7926,12 @@ static int mov_read_saio(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+ 
+ static int mov_read_pssh(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+ {
+-    AVEncryptionInitInfo *info, *old_init_info;
++    AVEncryptionInitInfo *info;
+     uint8_t **key_ids;
+     AVStream *st;
+-    const AVPacketSideData *old_side_data;
+-    uint8_t *side_data, *extra_data;
+-    size_t side_data_size;
++    AVPacketSideData *old_side_data = NULL;
++    uint8_t *side_data = NULL, *extra_data;
++    size_t side_data_size = 0;
+     int ret = 0;
+     unsigned int version, kid_count, extra_data_size, alloc_size = 0;
+ 
+@@ -8007,37 +8008,35 @@ static int mov_read_pssh(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     info->data = extra_data;
+     info->data_size = extra_data_size;
+ 
+-    // If there is existing initialization data, append to the list.
+-    old_side_data = av_packet_side_data_get(st->codecpar->coded_side_data, st->codecpar->nb_coded_side_data,
+-                                            AV_PKT_DATA_ENCRYPTION_INIT_INFO);
++    for (int i = 0; i < st->codecpar->nb_coded_side_data; i++)
++        if (st->codecpar->coded_side_data[i].type == AV_PKT_DATA_ENCRYPTION_INIT_INFO)
++            old_side_data = &st->codecpar->coded_side_data[i];
++
++    // If there is existing initialization data, append the new record to it.
+     if (old_side_data) {
+-        old_init_info = av_encryption_init_info_get_side_data(old_side_data->data, old_side_data->size);
+-        if (old_init_info) {
+-            // Append to the end of the list.
+-            for (AVEncryptionInitInfo *cur = old_init_info;; cur = cur->next) {
+-                if (!cur->next) {
+-                    cur->next = info;
+-                    break;
+-                }
+-            }
+-            info = old_init_info;
+-        } else {
+-            // Assume existing side-data will be valid, so the only error we could get is OOM.
+-            ret = AVERROR(ENOMEM);
+-            goto finish;
+-        }
++        side_data      = old_side_data->data;
++        side_data_size = old_side_data->size;
+     }
++    if (!old_side_data || side_data != c->pssh_side_data)
++        c->pssh_side_data_allocated = 0;
+ 
+-    side_data = av_encryption_init_info_add_side_data(info, &side_data_size);
+-    if (!side_data) {
++    ret = av_encryption_init_info_append_side_data(&side_data, &side_data_size,
++                                                   &c->pssh_side_data_allocated, info);
++    if (ret < 0)
++        goto finish;
++
++    if (old_side_data) {
++        old_side_data->data = side_data;
++        old_side_data->size = side_data_size;
++    } else if (!av_packet_side_data_add(&st->codecpar->coded_side_data,
++                                        &st->codecpar->nb_coded_side_data,
++                                        AV_PKT_DATA_ENCRYPTION_INIT_INFO,
++                                        side_data, side_data_size, 0)) {
++        av_free(side_data);
+         ret = AVERROR(ENOMEM);
+         goto finish;
+     }
+-    if (!av_packet_side_data_add(&st->codecpar->coded_side_data,
+-                                 &st->codecpar->nb_coded_side_data,
+-                                 AV_PKT_DATA_ENCRYPTION_INIT_INFO,
+-                                 side_data, side_data_size, 0))
+-        av_free(side_data);
++    c->pssh_side_data = side_data;
+ 
+ finish:
+     av_encryption_init_info_free(info);
+@@ -11266,6 +11265,7 @@ static int mov_switch_root(AVFormatContext *s, int64_t target, int index)
+     }
+ 
+     mov->found_mdat = 0;
++    mov->pssh_side_data = NULL;
+ 
+     ret = mov_read_default(mov, s->pb, (MOVAtom){ AV_RL32("root"), INT64_MAX });
+     if (ret < 0)
+diff --git a/libavutil/encryption_info.c b/libavutil/encryption_info.c
+index a3eb955d2d..9643840157 100644
+--- a/libavutil/encryption_info.c
++++ b/libavutil/encryption_info.c
+@@ -19,6 +19,7 @@
+ #include <string.h>
+ 
+ #include "encryption_info.h"
++#include "error.h"
+ #include "mem.h"
+ #include "intreadwrite.h"
+ 
+@@ -218,16 +219,19 @@ AVEncryptionInitInfo *av_encryption_init_info_alloc(
+ 
+ void av_encryption_init_info_free(AVEncryptionInitInfo *info)
+ {
+-    uint32_t i;
+-    if (info) {
++    while (info) {
++        AVEncryptionInitInfo *next = info->next;
++        uint32_t i;
++
+         for (i = 0; i < info->num_key_ids; i++) {
+             av_free(info->key_ids[i]);
+         }
+-        av_encryption_init_info_free(info->next);
+         av_free(info->system_id);
+         av_free(info->key_ids);
+         av_free(info->data);
+         av_free(info);
++
++        info = next;
+     }
+ }
+ 
+@@ -292,37 +296,36 @@ AVEncryptionInitInfo *av_encryption_init_info_get_side_data(
+     return ret;
+ }
+ 
+-uint8_t *av_encryption_init_info_add_side_data(const AVEncryptionInitInfo *info, size_t *side_data_size)
++int av_encryption_init_info_append_side_data(uint8_t **side_data, size_t *side_data_size,
++                                             unsigned int *allocated_size,
++                                             const AVEncryptionInitInfo *info)
+ {
+     const AVEncryptionInitInfo *cur_info;
+     uint8_t *buffer, *cur_buffer;
+-    uint32_t i, init_info_count;
+-    uint64_t temp_side_data_size;
++    uint32_t i;
++    uint64_t init_info_count    = *side_data ? AV_RB32(*side_data) : 0;
++    size_t   old_side_data_size = *side_data ? *side_data_size : 4;
++    uint64_t new_side_data_size = old_side_data_size;
+ 
+-    temp_side_data_size = 4;
+-    init_info_count = 0;
+     for (cur_info = info; cur_info; cur_info = cur_info->next) {
+-        temp_side_data_size += (uint64_t)FF_ENCRYPTION_INIT_INFO_EXTRA + cur_info->system_id_size + cur_info->data_size;
+-        if (init_info_count == UINT32_MAX || temp_side_data_size > UINT32_MAX) {
+-            return NULL;
+-        }
++        new_side_data_size += (uint64_t)FF_ENCRYPTION_INIT_INFO_EXTRA + cur_info->system_id_size + cur_info->data_size;
++        if (init_info_count == UINT32_MAX || new_side_data_size > UINT32_MAX)
++            return AVERROR(EINVAL);
+         init_info_count++;
+ 
+         if (cur_info->num_key_ids) {
+-            temp_side_data_size += (uint64_t)cur_info->num_key_ids * cur_info->key_id_size;
+-            if (temp_side_data_size > UINT32_MAX) {
+-                return NULL;
+-            }
++            new_side_data_size += (uint64_t)cur_info->num_key_ids * cur_info->key_id_size;
++            if (new_side_data_size > UINT32_MAX)
++                return AVERROR(EINVAL);
+         }
+     }
+-    *side_data_size = temp_side_data_size;
+ 
+-    cur_buffer = buffer = av_malloc(*side_data_size);
++    buffer = av_fast_realloc(*side_data, allocated_size, new_side_data_size);
+     if (!buffer)
+-        return NULL;
++        return AVERROR(ENOMEM);
+ 
+-    AV_WB32(cur_buffer, init_info_count);
+-    cur_buffer += 4;
++    AV_WB32(buffer, init_info_count);
++    cur_buffer = buffer + old_side_data_size;
+     for (cur_info = info; cur_info; cur_info = cur_info->next) {
+         AV_WB32(cur_buffer,      cur_info->system_id_size);
+         AV_WB32(cur_buffer +  4, cur_info->num_key_ids);
+@@ -342,5 +345,17 @@ uint8_t *av_encryption_init_info_add_side_data(const AVEncryptionInitInfo *info,
+         }
+     }
+ 
+-    return buffer;
++    *side_data      = buffer;
++    *side_data_size = new_side_data_size;
++    return 0;
++}
++
++uint8_t *av_encryption_init_info_add_side_data(const AVEncryptionInitInfo *info, size_t *side_data_size)
++{
++    uint8_t *side_data = NULL;
++    unsigned int allocated_size = 0;
++
++    if (av_encryption_init_info_append_side_data(&side_data, side_data_size, &allocated_size, info) < 0)
++        return NULL;
++    return side_data;
+ }
+diff --git a/libavutil/encryption_info.h b/libavutil/encryption_info.h
+index 8fe7ebfe43..6fd39cf02c 100644
+--- a/libavutil/encryption_info.h
++++ b/libavutil/encryption_info.h
+@@ -202,4 +202,21 @@ AVEncryptionInitInfo *av_encryption_init_info_get_side_data(
+ uint8_t *av_encryption_init_info_add_side_data(
+     const AVEncryptionInitInfo *info, size_t *side_data_size);
+ 
++/**
++ * Appends a copy of the given encryption init info list to encryption init
++ * info side data, growing the side data with av_fast_realloc().
++ *
++ * @param side_data      Side data created by this function or
++ *                       av_encryption_init_info_add_side_data(), *side_data
++ *                       may be NULL to create new side data.
++ * @param side_data_size Size of *side_data.
++ * @param allocated_size Allocated size of *side_data, as for av_fast_realloc().
++ * @param info           The list to append.
++ * @return 0 on success, a negative AVERROR code on failure, in which case
++ *         *side_data and *side_data_size are unchanged.
++ */
++int av_encryption_init_info_append_side_data(
++    uint8_t **side_data, size_t *side_data_size, unsigned int *allocated_size,
++    const AVEncryptionInitInfo *info);
++
+ #endif /* AVUTIL_ENCRYPTION_INFO_H */
+diff --git a/libavutil/hdr_dynamic_metadata.c b/libavutil/hdr_dynamic_metadata.c
+index 7033f060c0..14f5009060 100644
+--- a/libavutil/hdr_dynamic_metadata.c
++++ b/libavutil/hdr_dynamic_metadata.c
+@@ -381,11 +381,11 @@ int av_dynamic_hdr_plus_to_t35(const AVDynamicHDRPlus *s, uint8_t **data, size_t
+             for (int i = 0; i < s->params[w].num_bezier_curve_anchors; i++)
+                 put_bits(pb, 10, s->params[w].bezier_curve_anchors[i].num * bezier_anchor_den /
+                     s->params[w].bezier_curve_anchors[i].den);
+-            put_bits(pb, 1, s->params[w].color_saturation_mapping_flag);
+-            if (s->params[w].color_saturation_mapping_flag)
+-                put_bits(pb, 6, s->params[w].color_saturation_weight.num * saturation_weight_den /
+-                    s->params[w].color_saturation_weight.den);
+         }
++        put_bits(pb, 1, s->params[w].color_saturation_mapping_flag);
++        if (s->params[w].color_saturation_mapping_flag)
++            put_bits(pb, 6, s->params[w].color_saturation_weight.num * saturation_weight_den /
++                s->params[w].color_saturation_weight.den);
+     }
+ 
+     flush_put_bits(pb);
+diff --git a/libavutil/tests/encryption_info.c b/libavutil/tests/encryption_info.c
+index 55c668c6d5..d8f0187ef9 100644
+--- a/libavutil/tests/encryption_info.c
++++ b/libavutil/tests/encryption_info.c
+@@ -141,8 +141,9 @@ static AVEncryptionInitInfo *create_init_info(void)
+ static void run_encryption_init_info_test(void)
+ {
+     AVEncryptionInitInfo *info, *copy;
+-    uint8_t *side_data;
+-    size_t side_data_size;
++    uint8_t *side_data, *appended;
++    size_t side_data_size, appended_size;
++    unsigned int allocated_size = 0;
+ 
+     info = create_init_info();
+ 
+@@ -157,6 +158,8 @@ static void run_encryption_init_info_test(void)
+ 
+     // Make the first init info different from the second to test the correct order.
+     memset(info->system_id, 0, info->system_id_size);
++    appended = av_encryption_init_info_add_side_data(info, &appended_size);
++    av_assert0(appended);
+     info->next = create_init_info();
+     side_data = av_encryption_init_info_add_side_data(info, &side_data_size);
+     av_assert0(side_data);
+@@ -164,6 +167,11 @@ static void run_encryption_init_info_test(void)
+     av_assert0(copy);
+     av_assert0(compare_encryption_init_info(info, copy) == 0);
+     av_encryption_init_info_free(copy);
++
++    av_assert0(av_encryption_init_info_append_side_data(&appended, &appended_size, &allocated_size, info->next) == 0);
++    av_assert0(appended_size == side_data_size);
++    av_assert0(memcmp(appended, side_data, side_data_size) == 0);
++    av_free(appended);
+     av_free(side_data);
+ 
+     av_encryption_init_info_free(info);

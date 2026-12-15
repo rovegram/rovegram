@@ -1,0 +1,134 @@
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java
+@@ -3828,8 +3828,46 @@
+     public boolean translated = false;
+     public boolean summarized = false;
++    // Presentation metadata only. Do not serialize or append it to the message text.
++    private java.lang.ref.WeakReference<RovegramLocalTranslationText> appliedLocalPlainTranslation;
++    private java.lang.ref.WeakReference<TLRPC.TL_textWithEntities> appliedChatTextTranslation;
++
++    // Set only while applying a one-message result to this wrapper. It is not a TL custom param.
++    private java.lang.ref.WeakReference<TLRPC.TL_textWithEntities> appliedInlineText;
++
++    private TLRPC.TL_textWithEntities presentationText() {
++        return appliedInlineText != null ? appliedInlineText.get() : messageOwner.translatedText;
++    }
++
++    public boolean hasTranslatedPlainReplyPreview() {
++        return type == TYPE_TEXT && translated && !summarized && messageOwner != null
++                && !messageOwner.summarizedOpen && !messageOwner.voiceTranscriptionOpen;
++    }
++
++    /** Offsets must belong to the exact result applied to this ordinary reply preview. */
++    public ArrayList<TLRPC.MessageEntity> getTranslatedPlainReplyPreviewEntities() {
++        if (!hasTranslatedPlainReplyPreview() || appliedChatTextTranslation == null) return null;
++        TLRPC.TL_textWithEntities applied = appliedChatTextTranslation.get();
++        if (applied == null || applied != presentationText() || !TextUtils.equals(messageText, applied.text)) return null;
++        if (appliedInlineText != null && MessagesController.getInstance(currentAccount).getTranslateController()
++                .inlineTranslations().visibleResult(this) != applied) return null;
++        return applied.entities;
++    }
++
++    public boolean isShowingLocalPlainTranslation() {
++        RovegramLocalTranslationText applied = appliedLocalPlainTranslation == null ? null : appliedLocalPlainTranslation.get();
++        return applied != null && messageOwner != null && presentationText() == applied
++                && (appliedInlineText == null || MessagesController.getInstance(currentAccount).getTranslateController()
++                        .inlineTranslations().visibleResult(this) == applied)
++                && translated && !summarized && !messageOwner.summarizedOpen && !messageOwner.voiceTranscriptionOpen
++                && type == TYPE_TEXT && !preview && !isSponsored()
++                && !TextUtils.isEmpty(applied.text) && TextUtils.equals(messageText, applied.text);
++    }
+     public boolean updateTranslation(boolean force) {
+         boolean replyUpdated = replyMessageObject != null && replyMessageObject != this && replyMessageObject.updateTranslation(force);
+         TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+-        final TLRPC.TL_textWithEntities translatedText = messageOwner != null ? (messageOwner.voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : messageOwner.translatedText) : null;
++        final TLRPC.TL_textWithEntities inlineText = translateController.inlineTranslations().visibleResult(this);
++        final boolean inlineTranslated = inlineText != null;
++        final TLRPC.TL_textWithEntities translatedText = inlineTranslated ? inlineText : messageOwner != null
++                ? (messageOwner.voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : messageOwner.translatedText) : null;
+         final TLRPC.TL_textWithEntities summarizedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.summaryText : null;
+         final TLRPC.TL_textWithEntities summarizeTranslatedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.translatedSummaryText : null;
+@@ -3868,12 +3906,13 @@
+         } else if (
+             messageOwner != null &&
+-            TranslateController.isTranslatable(this) &&
+-            translateController.isTranslatingDialog(getDialogId()) &&
+-            !translateController.isTranslateDialogHidden(getDialogId()) &&
++            (inlineTranslated || TranslateController.isTranslatable(this)) &&
++            (inlineTranslated || translateController.isTranslatingDialog(getDialogId()) &&
++            !translateController.isTranslateDialogHidden(getDialogId())) &&
+             (translatedText != null || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null) &&
+-            TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage)
++            (inlineTranslated || TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage)) &&
++            (inlineTranslated || translateController.isChatTranslationProviderCurrent(translatedText))
+         ) {
+-            if (messageOwner.translatedText != null && messageOwner.translatedText == translateController.newsTranslationText(messageOwner)) android.util.Log.d("NEWSTR", "show " + getDialogId() + "_" + getId() + " translated=" + translated + " type=" + type + " obj=" + System.identityHashCode(this));
+-            if (translated && !summarized) {
++            if (translated && !summarized && (translatedText == null ||
++                    appliedChatTextTranslation != null && appliedChatTextTranslation.get() == translatedText)) {
+                 return replyUpdated || false;
+             }
+@@ -3883,6 +3922,12 @@
+                 generateLayout(null);
+             } else if (translatedText != null) {
+-                applyNewText(translatedText.text);
+-                generateCaption();
++                applyNewText(translatedText.text, inlineText);
++                appliedChatTextTranslation = new java.lang.ref.WeakReference<>(translatedText);
++                if (type == TYPE_TEXT && !messageOwner.voiceTranscriptionOpen
++                        && translatedText instanceof RovegramLocalTranslationText
++                        && !TextUtils.isEmpty(translatedText.text) && TextUtils.equals(messageText, translatedText.text)) {
++                    appliedLocalPlainTranslation = new java.lang.ref.WeakReference<>((RovegramLocalTranslationText) translatedText);
++                }
++                generateCaption(true);
+             }
+             return replyUpdated || true;
+@@ -3956,4 +4001,11 @@
+ 
+     public void applyNewText(CharSequence text) {
++        applyNewText(text, null);
++    }
++
++    private void applyNewText(CharSequence text, TLRPC.TL_textWithEntities inlineText) {
++        appliedInlineText = inlineText == null ? null : new java.lang.ref.WeakReference<>(inlineText);
++        appliedChatTextTranslation = null;
++        appliedLocalPlainTranslation = null;
+         if (TextUtils.isEmpty(text)) {
+             return;
+@@ -7886,8 +7938,13 @@
+ 
+     public void generateCaption() {
++        generateCaption(false);
++    }
++
++    private void generateCaption(boolean refreshTranslation) {
+         if (isRoundVideo()) return;
+         final boolean hideLinks = shouldHideLinks();
+-        if (caption != null &&
+-            (translated && (messageOwner.translatedText != null || summarized && messageOwner.translatedSummaryText != null)) == captionTranslated &&
++        final TLRPC.TL_textWithEntities displayedText = presentationText();
++        if (!refreshTranslation && caption != null &&
++            (translated && (displayedText != null || summarized && messageOwner.translatedSummaryText != null)) == captionTranslated &&
+             summarized == captionSummarized &&
+             hideLinks == captionLinksHidden
+@@ -7921,9 +7978,9 @@
+             text = messageOwner.summaryText.text;
+             entities = messageOwner.summaryText.entities;
+-        } else if (messageOwner.translatedText != null && translated) {
++        } else if (displayedText != null && translated) {
+             captionSummarized = false;
+             captionTranslated = true;
+-            text = messageOwner.translatedText.text;
+-            entities = messageOwner.translatedText.entities;
++            text = displayedText.text;
++            entities = displayedText.entities;
+         } else {
+             captionSummarized = false;
+@@ -8276,5 +8333,6 @@
+                 return messageOwner.translatedVoiceTranscription != null ? messageOwner.translatedVoiceTranscription.entities : null;
+             } else {
+-                return messageOwner.translatedText != null ? messageOwner.translatedText.entities : null;
++                TLRPC.TL_textWithEntities text = presentationText();
++                return text != null ? text.entities : null;
+             }
+         }

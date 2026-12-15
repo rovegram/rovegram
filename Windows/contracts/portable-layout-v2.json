@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "layoutVersion": 2,
+  "zipRoot": "Rovegram",
+  "rootDirectories": [
+    "modules",
+    "tdata",
+    "tupdates"
+  ],
+  "rootFiles": [
+    "log.txt",
+    "rovegram.exe",
+    "rovetranslation.exe"
+  ],
+  "requiredPackageDirectories": [
+    "modules"
+  ],
+  "requiredPackageFiles": [
+    "rovegram.exe",
+    "rovetranslation.exe"
+  ],
+  "forbiddenPackageDirectories": [
+    "tdata",
+    "tupdates"
+  ],
+  "forbiddenPackageFiles": [
+    "log.txt"
+  ],
+  "buildReport": "modules/rovegram/rovegram-build.json",
+  "legalNotices": "modules/rovegram/notices",
+  "userData": "tdata",
+  "updateState": "tupdates",
+  "checks": [
+    "extracted",
+    "first-start",
+    "signed-in",
+    "translation-download",
+    "translation-cancel-retry",
+    "normal-exit",
+    "restart"
+  ]
+}

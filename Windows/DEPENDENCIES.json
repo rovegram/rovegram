@@ -1,0 +1,264 @@
+{
+  "telegram": "2ace1e894515be4cf8c9e9c69347346404effe42",
+  "submodules": [
+    " 87f9d768866548b5b86e72be66c60c5abd4d9b37 Telegram/ThirdParty/GSL",
+    " 720f62bddb7226106071d4728c292cb1df519ceb Telegram/ThirdParty/QR",
+    " b86af81982860c96295a7e95e4c60cb335615cef Telegram/ThirdParty/TooManyCooks",
+    " b48dc46512566f5a2d41118c8c1116c4f96dc661 Telegram/ThirdParty/cld3",
+    " 1770e3559f2f6ea4a5fb4f577ad22aeb30fbd8e4 Telegram/ThirdParty/expected",
+    " bb7dfb0c0bea189d1ebd2d4dab1a1dfbdaed347a Telegram/ThirdParty/fcitx5-qt",
+    " 9b3e6f9ab59d1fe4d9de73d3bf0fed7789f921c5 Telegram/ThirdParty/hime",
+    " 15faca15532b34db3106d50f162e5edc2503d6d6 Telegram/ThirdParty/hunspell",
+    " 19b95cd96ca7d81e392661b463dbf55b3c7a9e79 Telegram/ThirdParty/kcoreaddons",
+    " f68108cfa85fdfeb769716ee237afc39f2f1be3b Telegram/ThirdParty/kimageformats",
+    " c93dd003c7460b19cef70404e466b236927934c3 Telegram/ThirdParty/libcbor",
+    " b974e7cf2ee7392134cc12c08b76a068cf250dd8 Telegram/ThirdParty/libfido2",
+    " 94640c63c20eacdf70e37e23198d9ab53c802ebd Telegram/ThirdParty/libprisma",
+    " aa4647fad575d01a874aaaadcdbe8e6a40e072f5 Telegram/ThirdParty/lz4",
+    " efe873d2da0c74450d9fc3c2c43b9199112dade6 Telegram/ThirdParty/nimf",
+    " a0d05eaabffd719627c9e7304604d60af04acb32 Telegram/ThirdParty/nova-safe",
+    " 76c76d462a1942d6fc82d7c41ead032b2719890e Telegram/ThirdParty/patches",
+    " 5ba39112d2eafbb3c851a16a537f29b445022998 Telegram/ThirdParty/range-v3",
+    " dfd598e4397bd152e6a7910b535607a62de3abf6 Telegram/ThirdParty/tgcalls",
+    " 7716f61d092ffeeae66565481c45456bd4688825 Telegram/ThirdParty/twidget",
+    " 622dab155695d26588189033b751e893fe0b8318 Telegram/ThirdParty/widget-sandbox",
+    " 23a76c392170dbbd26230f85ef56c3a57e52b857 Telegram/ThirdParty/xdg-desktop-portal",
+    " c87183a77d67f7d37e3d2d1b7eaac5e7c695e4f0 Telegram/ThirdParty/xxHash",
+    " 4011582de2ee7885c8f29560f86716829cfdfd44 Telegram/ThirdParty/zxcvbn",
+    " 0696d380eceb19c64faeb3948f958c6bad655d04 Telegram/codegen",
+    " dad404d9ddc6e43f8977a19bc7ca0fa79d238118 Telegram/lib_base",
+    " de724667d7bdfbf906f78fc405af1ee9f7723d49 Telegram/lib_crl",
+    " 4b1e7c89e79aaae3ffd010acbf93d40cb38b067f Telegram/lib_lottie",
+    " 6fdf60461444ba150e13ac36009c0ffce72c4c83 Telegram/lib_qr",
+    " 11b92f816e99bbe085641a61a6db917e49bdd22c Telegram/lib_rpl",
+    " 05f135f23546fc0ffa9453e39782463a3607c2b2 Telegram/lib_spellcheck",
+    " 159bddb3ccea6a9008b3fc837df7a4ddbe12cc71 Telegram/lib_storage",
+    " 29746d31247c915a9ec870241399a9d103c39f87 Telegram/lib_tl",
+    " b23983df9dd87b6993afdcefb48daf890beb545e Telegram/lib_translate",
+    " 947266b0ffbc8624c20eac787cf7095fe4927530 Telegram/lib_ui",
+    " 02b424229c2a77e77a6dfe8a6ae9d21c8c57cbe2 Telegram/lib_webrtc",
+    " e56d69e09908b4e41ebca99a6aeddb70bb10600e Telegram/lib_webview",
+    " 6fec0adc6d362cc536d296443e74fabcf745951d cmake"
+  ],
+  "bundledBuildTrees": {
+    "upstream/Libraries/win64/rove753/tg_owt": "b0f60203a4348eb4062346a18276170a499f9234",
+    "upstream/Libraries/win64/rove753/tinyasr": "e034289132667fa8e87dd8d474a4dc59d447b2dc",
+    "upstream/Libraries/win64/rove753/tinylid": "dc720ee2289ff0cbf5959a888294be1b928ac072",
+    "upstream/Libraries/win64/rove753/tmarkdown": "dd7cf4866be733acc1e22becc257143f4720c198",
+    "upstream/Libraries/win64/rove753/tmath": "07d318749f99f6fb876d94191fb816595eb32eb3",
+    "upstream/Libraries/win64/rove753/tg_owt/src/third_party/abseil-cpp": "2065f4ded0558c6f89fee67c8e5228feb4eb960e",
+    "upstream/Libraries/win64/rove753/tg_owt/src/third_party/libsrtp": "64e5ecf17f546428a3ecd23851489a959a8ba0dd",
+    "upstream/Libraries/win64/rove753/tg_owt/src/third_party/libyuv": "1e2e3a35993609da1d89ac170b907719d555f4b3"
+  },
+  "dependencies": [
+    {
+      "path": "upstream/Libraries/win64/dav1d",
+      "commit": "54706fc6bc0cdecab7e9593974a4039cc038fca7",
+      "remote": "https://code.videolan.org/videolan/dav1d.git",
+      "patch": "dependency-patches/00-dav1d.patch"
+    },
+    {
+      "path": "upstream/Libraries/win64/ffmpeg",
+      "commit": "e22a4510c982b048945052bd6a503475014b7ba0",
+      "remote": "https://github.com/FFmpeg/FFmpeg.git",
+      "patch": "dependency-patches/01-ffmpeg.patch"
+    },
+    {
+      "path": "upstream/Libraries/win64/gas-preprocessor",
+      "commit": "ac1836309c2e77023c228b7184485597286289d3",
+      "remote": "https://github.com/FFmpeg/gas-preprocessor"
+    },
+    {
+      "path": "upstream/Libraries/win64/libavif",
+      "commit": "c5240fc79fe5c2407e10afd35f5505ef6333ea49",
+      "remote": "https://github.com/AOMediaCodec/libavif.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/libheif",
+      "commit": "413e2a87e6a70b3eccc3a3adc5801179dd2d9e00",
+      "remote": "https://github.com/strukturag/libheif.git",
+      "patch": "dependency-patches/04-libheif.patch"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl",
+      "commit": "a7a9c787341cf703dede03c2009fa460cae5e5df",
+      "remote": "https://github.com/libjxl/libjxl.git",
+      "patch": "dependency-patches/05-libjxl.patch"
+    },
+    {
+      "path": "upstream/Libraries/win64/liblcms2",
+      "commit": "453bafeb85b4ef96498866b7a8eadcc74dff9223",
+      "remote": "https://github.com/mm2/Little-CMS.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/libvpx",
+      "commit": "12f3a2ac603e8f10742105519e0cd03c3b8f71dd",
+      "remote": "https://github.com/webmproject/libvpx.git",
+      "patch": "dependency-patches/07-libvpx.patch"
+    },
+    {
+      "path": "upstream/Libraries/win64/libwebp",
+      "commit": "4fa21912338357f89e4fd51cf2368325b59e9bd9",
+      "remote": "https://github.com/webmproject/libwebp.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/lzma",
+      "commit": "455a368eec2ac5d94de4de71bbf7a8a0fa0d72b7",
+      "remote": "https://github.com/desktop-app/lzma.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/mozjpeg",
+      "commit": "6c9f0897afa1c2738d7222a0a9ab49e8b536a267",
+      "remote": "https://github.com/mozilla/mozjpeg.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/nv-codec-headers",
+      "commit": "1889e62e2d35ff7aa9baca2bceb14f053785e6f1",
+      "remote": "https://github.com/FFmpeg/nv-codec-headers.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/openal-soft",
+      "commit": "00cb9b649c1a6ad1802d88ee4458979164529238",
+      "remote": "https://github.com/telegramdesktop/openal-soft.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/openh264",
+      "commit": "652bdb7719f30b52b08e506645a7322ff1b2cc6f",
+      "remote": "https://github.com/cisco/openh264.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/openssl3",
+      "commit": "45e844fa2a14ec92d146bd8f5778ac130b6625fb",
+      "remote": "https://github.com/openssl/openssl"
+    },
+    {
+      "path": "upstream/Libraries/win64/opus",
+      "commit": "ddbe48383984d56acd9e1ab6a090c54ca6b735a6",
+      "remote": "https://github.com/xiph/opus.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/patches",
+      "commit": "8a28b8433af70771c3d101c776ad837a94bd47ec",
+      "remote": "https://github.com/desktop-app/patches.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/qt6_windows7",
+      "commit": "fd8d5035b25bce04b849b6f87818ad3a2ba66c7d",
+      "remote": "https://github.com/desktop-app/qt6_windows7_patches.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/qt_6.12.0",
+      "commit": "ef25002ed292b132d1ed3246bfcee1d24a9cd966",
+      "remote": "https://github.com/qt/qt5.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/regex",
+      "commit": "4cbcd3078e6ae10d05124379623a1bf03fcb9350",
+      "remote": "https://github.com/boostorg/regex.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/rnnoise",
+      "commit": "d8ea2b0ec6a88f8a68d6904d75e33b4f09cb2987",
+      "remote": "https://github.com/desktop-app/rnnoise.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/tde2e",
+      "commit": "51743dfd01dff6179e2d8f7095729caa4e2222e9",
+      "remote": "https://github.com/tdlib/td.git",
+      "patch": "dependency-patches/21-tde2e.patch"
+    },
+    {
+      "path": "upstream/Libraries/win64/tg_angle",
+      "commit": "9fd174a91e6155d1006c5f427366b23006f5d899",
+      "remote": "https://github.com/desktop-app/tg_angle.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/tlottie",
+      "commit": "92df98dc209bc39b1e567ec74a8c86a0af5239de",
+      "remote": "https://github.com/dkaraush/tlottie.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/zlib",
+      "commit": "e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca",
+      "remote": "https://github.com/madler/zlib.git",
+      "patch": "dependency-patches/26-zlib.patch"
+    },
+    {
+      "path": "upstream/ThirdParty/gyp",
+      "commit": "5e2425c47ba62aea63b20887ce545058b2dddec6",
+      "remote": "https://github.com/desktop-app/gyp.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/testdata",
+      "commit": "73695d303670c90e4d506ea89d9901b081385089",
+      "remote": "https://github.com/libjxl/testdata"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/brotli",
+      "commit": "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d",
+      "remote": "https://github.com/google/brotli"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/googletest",
+      "commit": "6910c9d9165801d8827d628cb72eb7ea9dd538c5",
+      "remote": "https://github.com/google/googletest"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/highway",
+      "commit": "457c891775a7397bdb0376bb1031e6e027af1c48",
+      "remote": "https://github.com/google/highway"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/lcms",
+      "commit": "5176347635785e53ee5cee92328f76fda766ecc6",
+      "remote": "https://github.com/mm2/Little-CMS"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/libjpeg-turbo",
+      "commit": "8ecba3647edb6dd940463fedf38ca33a8e2a73d1",
+      "remote": "https://github.com/libjpeg-turbo/libjpeg-turbo.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/libpng",
+      "commit": "872555f4ba910252783af1507f9e7fe1653be252",
+      "remote": "https://github.com/glennrp/libpng.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/sjpeg",
+      "commit": "94e0df6d0f8b44228de5be0ff35efb9f946a13c9",
+      "remote": "https://github.com/webmproject/sjpeg.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/skcms",
+      "commit": "96d9171c94b937a1b5f0293de7309ac16311b722",
+      "remote": "https://github.com/google/skcms"
+    },
+    {
+      "path": "upstream/Libraries/win64/libjxl/third_party/zlib",
+      "commit": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+      "remote": "https://github.com/madler/zlib.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/qt_6.12.0/qtbase",
+      "commit": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
+      "remote": "https://github.com/qt/qtbase.git",
+      "patch": "dependency-patches/38-qtbase.patch"
+    },
+    {
+      "path": "upstream/Libraries/win64/qt_6.12.0/qtimageformats",
+      "commit": "dc13f2fbff1d579cfb2eb2d9092e3563b4d05b8e",
+      "remote": "https://github.com/qt/qtimageformats.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/qt_6.12.0/qtshadertools",
+      "commit": "bccd516b990a6396900051470ac86cc27a7042ea",
+      "remote": "https://github.com/qt/qtshadertools.git"
+    },
+    {
+      "path": "upstream/Libraries/win64/qt_6.12.0/qtsvg",
+      "commit": "883a58532078d003cefef0a549bfe9f885ce41f5",
+      "remote": "https://github.com/qt/qtsvg.git",
+      "patch": "dependency-patches/41-qtsvg.patch"
+    }
+  ]
+}

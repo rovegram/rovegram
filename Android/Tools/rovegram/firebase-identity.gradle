@@ -1,0 +1,23 @@
+// Keep the released Firebase identity outside shareable source and never fall back to sample credentials.
+plugins.withId('com.google.gms.google-services') { googleServicesPlugin ->
+    def location = System.getenv('ROVEGRAM_FIREBASE_CONFIG')
+    if (!location) {
+        throw new GradleException('Set ROVEGRAM_FIREBASE_CONFIG to the external project-owned google-services.json.')
+    }
+    def configFile = new File(location).canonicalFile
+    def sourceRoot = rootProject.projectDir.toPath().toRealPath()
+    if (!configFile.isFile() || configFile.toPath().toRealPath().startsWith(sourceRoot)) {
+        throw new GradleException('Firebase configuration must be an existing file outside the source repository.')
+    }
+    def taskType = googleServicesPlugin.class.classLoader.loadClass('com.google.gms.googleservices.GoogleServicesTask')
+    // Set after the Android plugin has registered/configured its variant tasks: its own
+    // registration action otherwise overwrites an earlier configureEach assignment.
+    gradle.projectsEvaluated {
+        tasks.withType(taskType).each { serviceTask ->
+            serviceTask.googleServicesJsonFiles.set([configFile])
+            serviceTask.googleServicesJsonFiles.finalizeValue()
+            // Keep the plugin's actual variant application-ID validation intact.
+        }
+    }
+}
+

@@ -1,0 +1,439 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -9,4 +9,6 @@
+ package org.telegram.ui;
+ 
++import org.telegram.ui.Components.RovegramChatTranslationUI;
++import org.telegram.messenger.RovegramMessageTranslation;
+ import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
+ import static org.telegram.messenger.AndroidUtilities.dp;
+@@ -32,4 +34,5 @@
+ import android.content.Context;
+ import android.content.DialogInterface;
++import android.widget.Toast;
+ import android.content.Intent;
+ import android.content.SharedPreferences;
+@@ -151,5 +154,4 @@
+ import org.telegram.messenger.BotInlineKeyboard;
+ import org.telegram.messenger.BotWebViewVibrationEffect;
+-import org.telegram.messenger.BuildConfig;
+ import org.telegram.messenger.BuildVars;
+ import org.telegram.messenger.ChannelBoostsController;
+@@ -469,4 +471,10 @@
+     private ActionBarMenuItem.Item savedChatsItem, savedChatsGap;;
+     private ActionBarMenuItem headerItem;
++    private org.telegram.ui.Components.RovegramChatTools rovegramChatTools;
++    private org.telegram.ui.Components.RovegramChatTools rovegramChatTools() {
++        if (rovegramChatTools == null) rovegramChatTools = new org.telegram.ui.Components.RovegramChatTools(this, dialog_id,
++            currentChat != null ? currentChat.title : currentUser != null ? UserObject.getUserName(currentUser) : getString(R.string.AppName));
++        return rovegramChatTools;
++    }
+     protected ActionBarMenuItem searchItem;
+     protected ActionBarMenuItem topicCreateItem;
+@@ -1826,5 +1834,5 @@
+                     }
+                     if (messageObject.contentType == 0) {
+-                        if (selected && selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= 100) {
++                        if (selected && selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= org.telegram.messenger.RovegramSettings.get(currentAccount, org.telegram.messenger.RovegramSettings.SELECTION)) {
+                             limitReached = true;
+                         } else {
+@@ -3012,4 +3020,5 @@
+             .add(NotificationCenter.dialogIsTranslatable)
+             .add(NotificationCenter.messageTranslated)
++            .add(NotificationCenter.rovegramInlineTranslationChanged)
+             .add(NotificationCenter.messageTranslating)
+             .add(NotificationCenter.onReceivedChannelDifference)
+@@ -3410,4 +3419,5 @@
+     @Override
+     public void onFragmentDestroy() {
++        if (rovegramChatTools != null) rovegramChatTools.destroy();
+         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
+         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
+@@ -3813,4 +3823,8 @@
+                     topicsPanel.close();
+                 }
++                if (id == org.telegram.ui.Components.RovegramChatTools.START) { jumpToDate(1); return; }
++                if (id >= org.telegram.ui.Components.RovegramChatTools.FOLDER && id <= org.telegram.ui.Components.RovegramChatTools.TOOLS) {
++                    rovegramChatTools().handle(id); return;
++                }
+                 if (id == -1) {
+                     if (isInPollAddOptionMode()) {
+@@ -3927,16 +3941,8 @@
+                         selectedMessagesCanStarIds[a].clear();
+                     }
+-                    boolean isMusic = canSaveMusicCount > 0;
+                     hideActionMode();
+                     updatePinnedMessageView(true);
+                     updateVisibleRows();
+-                    MediaController.saveFilesFromMessages(getParentActivity(), getAccountInstance(), messageObjects, (count) -> {
+-                        if (count > 0) {
+-                            if (getParentActivity() == null) {
+-                                return;
+-                            }
+-                            BulletinFactory.of(ChatActivity.this).createDownloadBulletin(isMusic ? BulletinFactory.FileType.AUDIOS : BulletinFactory.FileType.UNKNOWNS, count, themeDelegate).show();
+-                        }
+-                    });
++                    MediaController.saveFilesFromMessages(getParentActivity(), getAccountInstance(), messageObjects, null);
+                 } else if (id == chat_enc_timer) {
+                     if (getParentActivity() == null) {
+@@ -4087,7 +4093,6 @@
+                 } else if (id == translate) {
+                     getMessagesController().getTranslateController().setHideTranslateDialog(getDialogId(), false, true);
+-                    if (!getMessagesController().getTranslateController().toggleTranslatingDialog(getDialogId(), true)) {
+-                        updateTopPanel(true);
+-                    }
++                    RovegramChatTranslationUI.toggle(ChatActivity.this, getDialogId(), true);
++                    updateTopPanel(true);
+                 } else if (id == call || id == video_call) {
+                     if (currentUser != null && getParentActivity() != null) {
+@@ -4145,8 +4150,5 @@
+                 } else if (id == chat_menu_topic_create) {
+                     presentFragment(TopicCreateFragment.create(-dialog_id, 0).setOpenInChatActivity(ChatActivity.this));
+-                } else if (id == 888) {
+-                    dumpCanvas();
+-                } else if (id == 889) {
+-                    sendDebugRichMessage();
++
+                 }
+             }
+@@ -4373,4 +4375,7 @@
+             headerItem = menu.addItem(chat_menu_options, otherIcon);
+             updateTopicsPanelItem();
++            if (chatMode == 0 && currentEncryptedChat == null && threadMessageId == 0 && !ChatObject.isMonoForum(currentChat)) {
++                headerItem.lazilyAddSubItem(org.telegram.ui.Components.RovegramChatTools.START, R.drawable.msg_go_up, getString(R.string.RovegramJumpStart));
++            }
+             headerItem.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() {
+                 @Override
+@@ -4517,4 +4522,8 @@
+                 headerItem.lazilyAddSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
+             }
++            if (chatMode == 0 && currentEncryptedChat == null && threadMessageId == 0 && !ChatObject.isMonoForum(currentChat)) {
++                org.telegram.ui.Components.RovegramChatTools.addChatMenu(headerItem, org.telegram.messenger.RovegramChatJob.canExport(currentAccount, dialog_id));
++            }
++
+             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
+                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
+@@ -4613,8 +4622,4 @@
+                 attachItem.setAlpha(0.0f);
+             }
+-        }
+-
+-        if (BuildConfig.DEBUG_PRIVATE_VERSION && headerItem != null) {
+-            headerItem.lazilyAddSubItem(888, R.drawable.menu_download_round, "Dump Canvas");
+         }
+ 
+@@ -4882,4 +4887,34 @@
+                 }
+                 return super.requestChildRectangleOnScreen(child, rect, immediate);
++            }
++
++            private boolean rovegramBlankTap;
++            private float rovegramDownX, rovegramDownY;
++
++            @Override
++            public boolean dispatchTouchEvent(MotionEvent event) {
++                int action = event.getActionMasked();
++                if (action == MotionEvent.ACTION_DOWN) {
++                    rovegramDownX = event.getRawX();
++                    rovegramDownY = event.getRawY();
++                    rovegramBlankTap = isRovegramSingleSelectionBlank(rovegramDownX, rovegramDownY);
++                } else if (action == MotionEvent.ACTION_MOVE && rovegramBlankTap) {
++                    int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
++                    if (Math.abs(event.getRawX() - rovegramDownX) > slop || Math.abs(event.getRawY() - rovegramDownY) > slop) {
++                        rovegramBlankTap = false;
++                    }
++                } else if (action == MotionEvent.ACTION_UP && rovegramBlankTap) {
++                    rovegramBlankTap = false;
++                    if (clearRovegramSingleSelectionOnBlank(event.getRawX(), event.getRawY())) {
++                        MotionEvent cancel = MotionEvent.obtain(event);
++                        cancel.setAction(MotionEvent.ACTION_CANCEL);
++                        super.dispatchTouchEvent(cancel);
++                        cancel.recycle();
++                        return true;
++                    }
++                } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
++                    rovegramBlankTap = false;
++                }
++                return super.dispatchTouchEvent(event);
+             }
+ 
+@@ -10095,6 +10130,6 @@
+             @Override
+             protected void onButtonClick() {
+-                if (getUserConfig().isPremium() || currentChat != null && currentChat.autotranslation) {
+-                    getMessagesController().getTranslateController().toggleTranslatingDialog(getDialogId());
++                if (getMessagesController().getTranslateController().isFeatureAvailable(getDialogId())) {
++                    RovegramChatTranslationUI.toggle(ChatActivity.this, getDialogId(), !getMessagesController().getTranslateController().isTranslatingDialog(getDialogId()));
+                 } else {
+                     MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), 14).commit();
+@@ -20378,7 +20413,7 @@
+                         canForwardMessagesCount--;
+                     }
+-                    if (messageObject.isMusic() && canSaveSelectedMessage(messageObject)) {
++                    if (messageObject.isMusic() && canSaveSelectedMessage(messageObject) && MediaController.canSaveMessage(messageObject)) {
+                         canSaveMusicCount--;
+-                    } else if (messageObject.isDocument() && canSaveSelectedMessage(messageObject)) {
++                    } else if (canSaveSelectedMessage(messageObject) && MediaController.canSaveMessage(messageObject)) {
+                         canSaveDocumentsCount--;
+                     } else {
+@@ -20387,5 +20422,5 @@
+                 }
+             } else {
+-                if (selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= 100) {
++                if (selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= org.telegram.messenger.RovegramSettings.get(currentAccount, org.telegram.messenger.RovegramSettings.SELECTION)) {
+                     AndroidUtilities.shakeView(selectedMessagesCountTextView);
+                     Vibrator vibrator = (Vibrator) ApplicationLoader.applicationContext.getSystemService(Context.VIBRATOR_SERVICE);
+@@ -20415,7 +20450,7 @@
+                         canForwardMessagesCount++;
+                     }
+-                    if (messageObject.isMusic() && canSaveSelectedMessage(messageObject)) {
++                    if (messageObject.isMusic() && canSaveSelectedMessage(messageObject) && MediaController.canSaveMessage(messageObject)) {
+                         canSaveMusicCount++;
+-                    } else if (messageObject.isDocument() && canSaveSelectedMessage(messageObject)) {
++                    } else if (canSaveSelectedMessage(messageObject) && MediaController.canSaveMessage(messageObject)) {
+                         canSaveDocumentsCount++;
+                     } else {
+@@ -20484,6 +20519,6 @@
+                 }
+                 if (saveItem != null) {
+-                    saveItem.setVisibility(((canSaveMusicCount > 0 && canSaveDocumentsCount == 0) || (canSaveMusicCount == 0 && canSaveDocumentsCount > 0)) && cantSaveMessagesCount == 0 ? View.VISIBLE : View.GONE);
+-                    saveItem.setContentDescription(canSaveMusicCount > 0 ? LocaleController.getString(R.string.SaveToMusic) : LocaleController.getString(R.string.SaveToDownloads));
++                    saveItem.setVisibility((canSaveMusicCount + canSaveDocumentsCount > 0) && cantSaveMessagesCount == 0 ? View.VISIBLE : View.GONE);
++                    saveItem.setContentDescription(LocaleController.getString(R.string.Save));
+                 }
+ 
+@@ -21627,4 +21662,5 @@
+     @Override
+     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
++        if (rovegramChatTools != null && rovegramChatTools.onActivityResult(requestCode, resultCode, data)) return;
+         if (resultCode == Activity.RESULT_OK) {
+             if (requestCode == 0 || requestCode == 2) {
+@@ -25665,5 +25701,5 @@
+                         }
+                         if (messageObject != null && messageObject.replyMessageObject != null) {
+-                            MessageObject translatedReplyMessageObject = getMessagesController().getTranslateController().findReplyMessageObject(dialogId, messageObject.replyMessageObject.getId());
++                            MessageObject translatedReplyMessageObject = getMessagesController().getTranslateController().findReplyMessageObject(messageObject.replyMessageObject);
+                             if (translatedReplyMessageObject != null) {
+                                 messageObject.replyMessageObject.messageOwner.translatedText = translatedReplyMessageObject.messageOwner.translatedText;
+@@ -25709,4 +25745,6 @@
+             checkTranslation(true);
+             updateTranslateItemVisibility();
++        } else if (id == NotificationCenter.rovegramInlineTranslationChanged) {
++            updateInlineTranslation((long) args[0], (int) args[1]);
+         } else if (id == NotificationCenter.messageTranslated) {
+             final MessageObject messageObject = (MessageObject) args[0];
+@@ -26093,4 +26131,56 @@
+         FileLog.d("getScrollingOffsetForView view=" + v + " results in {"+(chatListView.getMeasuredHeight() - v.getBottom() - chatListView.getPaddingBottom())+"} chatHeight=" + chatListView.getMeasuredHeight() + " bottom=" + v.getBottom() + " paddingBottom=" + chatListView.getPaddingBottom());
+         return chatListView.getMeasuredHeight() - v.getBottom() - chatListView.getPaddingBottom();
++    }
++
++    private boolean matchesInlineTranslation(MessageObject message, long dialogId, int messageId) {
++        return message != null && message.messageOwner != null && message.currentAccount == currentAccount
++                && message.getDialogId() == dialogId && message.getId() == messageId;
++    }
++
++    private boolean refreshInlineWrapper(MessageObject message, long dialogId, int messageId) {
++        if (matchesInlineTranslation(message, dialogId, messageId)) {
++            message.updateTranslation(false);
++            return true;
++        }
++        if (message != null && matchesInlineTranslation(message.replyMessageObject, dialogId, messageId)) {
++            message.replyMessageObject.updateTranslation(false);
++            return true;
++        }
++        return false;
++    }
++
++    private void updateInlineTranslation(long dialogId, int messageId) {
++        // This is presentation invalidation, not a whole-chat result. Never copy TL fields across wrappers.
++        // Also match replies quoting another dialog; independent windows and unrelated rows must not change.
++        boolean pinned = false;
++        for (MessageObject item : pinnedMessageObjects.values())
++            pinned |= refreshInlineWrapper(item, dialogId, messageId);
++        if (pinned)
++            updatePinnedMessageView(true, 1);
++        if (chatListView == null || chatAdapter == null)
++            return;
++        boolean savedScroll = false;
++        for (int i = 0; i < chatListView.getChildCount(); i++) {
++            View child = chatListView.getChildAt(i);
++            if (!(child instanceof ChatMessageCell)) continue;
++            ChatMessageCell cell = (ChatMessageCell) child;
++            MessageObject item = cell.getMessageObject();
++            if (item == null) continue;
++            boolean refresh = refreshInlineWrapper(item, dialogId, messageId);
++            MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
++            if (group != null) {
++                for (MessageObject member : group.messages)
++                    if (member != item) refresh |= refreshInlineWrapper(member, dialogId, messageId);
++            }
++            if (!refresh) continue;
++            if (!savedScroll) {
++                saveGeneralScroll();
++                savedScroll = true;
++            }
++            item.forceUpdate = true;
++            cell.setMessageObject(item, group, cell.isPinnedBottom(), cell.isPinnedTop(), cell.isFirstInChat(), cell.isLastInChatList());
++            int position = chatListView.getChildAdapterPosition(child);
++            if (position >= 0) chatAdapter.updateRowAtPosition(position);
++        }
+     }
+ 
+@@ -28693,4 +28783,5 @@
+     @Override
+     public void onBecomeFullyHidden() {
++        if (rovegramChatTools != null) rovegramChatTools.destroy();
+         hideTagSelector();
+         if (!getMessagesController().premiumFeaturesBlocked() && getMessagesController().transcribeAudioTrialWeeklyNumber <= 0 && !getMessagesController().didPressTranscribeButtonEnough() && !getUserConfig().isPremium() && messages != null) {
+@@ -28784,4 +28875,12 @@
+     public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
+         super.onTransitionAnimationEnd(isOpen, backward);
++        if (isOpen && !backward && getArguments() != null && getArguments().containsKey((org.telegram.messenger.BuildConfig.ROVEGRAM_DATA_PREFIX + "_open_tool"))) {
++            int tool = getArguments().getInt((org.telegram.messenger.BuildConfig.ROVEGRAM_DATA_PREFIX + "_open_tool")); getArguments().remove((org.telegram.messenger.BuildConfig.ROVEGRAM_DATA_PREFIX + "_open_tool"));
++            AndroidUtilities.runOnUIThread(() -> {
++                if (isFinished) return;
++                if (tool == org.telegram.ui.Components.RovegramChatTools.START) jumpToDate(1);
++                else if (tool == -1) openSearchWithText("");
++            }, 100);
++        }
+         if (isOpen) {
+             if (backward) {
+@@ -30682,5 +30781,5 @@
+         boolean showRestartTopic = !isInPreviewMode() && forumTopic != null && forumTopic.closed && !forumTopic.hidden && ChatObject.canManageTopic(currentAccount, currentChat, forumTopic);
+         boolean showTranslate = (
+-            getUserConfig().isPremium() || currentChat != null && currentChat.autotranslation ?
++            getMessagesController().getTranslateController().isFeatureAvailable(getDialogId()) ?
+                 getMessagesController().getTranslateController().isDialogTranslatable(getDialogId()) && !getMessagesController().getTranslateController().isTranslateDialogHidden(getDialogId()) :
+                 !getMessagesController().premiumFeaturesBlocked() && preferences.getInt("dialog_show_translate_count" + did, 5) <= 0
+@@ -33709,4 +33808,25 @@
+                     }
+                 }
++                if (RovegramMessageTranslation.supports(message)
++                    && !getMessagesController().getTranslateController().isTranslatingDialog(message.getDialogId())) {
++                    for (int a = 0; a < options.size(); a++) {
++                        if (options.get(a) != OPTION_TRANSLATE || scrimPopupWindowItems[a] == null) continue;
++                        ActionBarMenuSubItem translationItem = scrimPopupWindowItems[a];
++                        if (getMessagesController().getTranslateController().inlineTranslations().isShowing(message)) {
++                            translationItem.setTextAndIcon(getString(R.string.ShowOriginalButton), R.drawable.msg_translate);
++                        }
++                        translationItem.setOnClickListener(e -> {
++                            closeMenu(true);
++                            RovegramChatTranslationUI.toggleMessage(ChatActivity.this, message);
++                        });
++                    }
++                }
++                if (message != null && (getMessagesController().getTranslateController().inlineTranslations().isLocal(message)
++                    || !getMessagesController().getTranslateController().inlineTranslations().isShowing(message)
++                    && message.translated && message.messageOwner != null && message.messageOwner.translatedText instanceof org.telegram.messenger.RovegramLocalTranslationText)) {
++                    View provider = createMenuTextOption(getContext(), themeDelegate, getString(R.string.RovegramTranslationLocal), 12);
++                    ((TextView) ((FrameLayout) provider).getChildAt(0)).setTextColor(Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), .65f));
++                    popupLayout.addView(provider);
++                }
+                 if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.video_processing_pending) {
+                     popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
+@@ -36453,4 +36573,22 @@
+     }
+ 
++    private boolean isRovegramSingleSelectionBlank(float screenX, float screenY) {
++        if (chatListView == null || actionBar == null || !actionBar.isActionModeShowed() || isReport()
++                || selectedMessagesIds[0].size() + selectedMessagesIds[1].size() != 1) return false;
++        Rect visible = new Rect();
++        if (!chatListView.getGlobalVisibleRect(visible) || !visible.contains((int) screenX, (int) screenY)) return false;
++        int[] origin = new int[2];
++        chatListView.getLocationOnScreen(origin);
++        // Message rows (including service messages) retain upstream selection semantics.
++        // Only actual empty list space dismisses; action buttons/input are outside this region.
++        return chatListView.findChildViewUnder(screenX - origin[0], screenY - origin[1]) == null;
++    }
++
++    public boolean clearRovegramSingleSelectionOnBlank(float screenX, float screenY) {
++        if (!isRovegramSingleSelectionBlank(screenX, screenY)) return false;
++        clearSelectionMode();
++        return true;
++    }
++
+     public void clearSelectionMode() {
+         clearSelectionMode(false);
+@@ -45645,12 +45783,28 @@
+     }
+ 
++    private long rovegramBotHelpLanguageGeneration;
++
++    private boolean isCurrentBotHelpLanguage(BotHelpCell cell, CharSequence text, long generation, long owner) {
++        return !isFinishing() && currentAccount == UserConfig.selectedAccount &&
++                getUserConfig().getClientUserId() == owner && generation == rovegramBotHelpLanguageGeneration &&
++                TextUtils.equals(cell.getText(), text) &&
++                getMessagesController().getTranslateController().isContextTranslateEnabled();
++    }
++
+     private void updateBotHelpCellClick(BotHelpCell cell) {
++        final long generation = ++rovegramBotHelpLanguageGeneration;
++        final long owner = getUserConfig().getClientUserId();
++        cell.setOnClickListener(null);
++        cell.setClickable(false);
+         final boolean translateButtonEnabled = MessagesController.getInstance(currentAccount).getTranslateController().isContextTranslateEnabled();
+         if (translateButtonEnabled && LanguageDetector.hasSupport()) {
+             final CharSequence text = cell.getText();
+-            LanguageDetector.detectLanguage(text == null ? "" : text.toString(), lang -> {
++            final String languageText = text == null ? "" : text.toString();
++            LanguageDetector.detectLanguage(languageText, lang -> {
++                if (!isCurrentBotHelpLanguage(cell, languageText, generation, owner)) return;
+                 String toLang = LocaleController.getInstance().getCurrentLocale().getLanguage();
+                 if (lang != null && (!lang.equals(toLang) || lang.equals("und")) && !RestrictedLanguagesSelectActivity.getRestrictedLanguages().contains(lang)) {
+                     cell.setOnClickListener(e -> {
++                        if (!isCurrentBotHelpLanguage(cell, languageText, generation, owner) || getContext() == null) return;
+ 
+                         ActionBarPopupWindow.ActionBarPopupWindowLayout layout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext());
+@@ -45661,5 +45815,5 @@
+                         final Runnable[] dismiss = new Runnable[1];
+                         ActionBarMenuSubItem translateButton = new ActionBarMenuSubItem(getContext(), true, true);
+-                        translateButton.setTextAndIcon(LocaleController.getString(R.string.TranslateMessage), R.drawable.msg_translate);
++                        translateButton.setTextAndIcon(org.telegram.messenger.RovegramTranslationSettings.actionLabel(currentAccount), R.drawable.msg_translate);
+                         translateButton.setOnClickListener(e2 -> {
+                             TranslateAlert2.showAlert(getContext(), this, currentAccount, lang, toLang, text, null, false, null, null);
+@@ -45684,4 +45838,5 @@
+                 }
+             }, err -> {
++                if (!isCurrentBotHelpLanguage(cell, languageText, generation, owner)) return;
+                 cell.setClickable(false);
+             });
+@@ -47362,5 +47517,7 @@
+                 }
+                 if (selectedObject != null && !selectedObject.isEphemeral() && selectedObject.contentType == 0 && ((!TextUtils.isEmpty(selectedObject.getMessageTextToTranslate(groupedMessages, null)) && !selectedObject.isAnimatedEmoji() && !selectedObject.isDice()) || (selectedObject.type == MessageObject.TYPE_ARTICLE && selectedObject.messageOwner != null && selectedObject.messageOwner.rich_message != null && !selectedObject.translated))) {
+-                    items.add(LocaleController.getString(R.string.TranslateMessage));
++                    items.add(selectedObject.type == MessageObject.TYPE_ARTICLE || selectedObject.summarized
++                        ? LocaleController.getString(R.string.TranslateMessage)
++                        : org.telegram.messenger.RovegramTranslationSettings.actionLabel(currentAccount));
+                     options.add(OPTION_TRANSLATE);
+                     icons.add(R.drawable.msg_translate);
+@@ -47727,5 +47884,7 @@
+                 }
+                 if (selectedObject != null && !selectedObject.isEphemeral() && selectedObject.contentType == 0 && ((!TextUtils.isEmpty(selectedObject.getMessageTextToTranslate(selectedObjectGroup, null)) && !selectedObject.isAnimatedEmoji() && !selectedObject.isDice()) || (selectedObject.type == MessageObject.TYPE_ARTICLE && selectedObject.messageOwner != null && selectedObject.messageOwner.rich_message != null && !selectedObject.translated))) {
+-                    items.add(LocaleController.getString(R.string.TranslateMessage));
++                    items.add(selectedObject.type == MessageObject.TYPE_ARTICLE || selectedObject.summarized
++                        ? LocaleController.getString(R.string.TranslateMessage)
++                        : org.telegram.messenger.RovegramTranslationSettings.actionLabel(currentAccount));
+                     options.add(OPTION_TRANSLATE);
+                     icons.add(R.drawable.msg_translate);
+@@ -48789,21 +48948,4 @@
+             chatActivityFadeView.setClipBounds(hasSideInsets ? null : clipBoundsTmp);
+         }
+-    }
+-
+-    private void sendDebugRichMessage() {
+-        TLRPC.WebPage src = ArticleViewer.debugCopiedRichMessageWebPage;
+-        if (src == null || src.cached_page == null) {
+-            BulletinFactory.of(this).createErrorBulletin("No rich message copied").show();
+-            return;
+-        }
+-        SendMessagesHelper.prepareSendingArticle(
+-            getAccountInstance(),
+-            new ArrayList<>(src.cached_page.blocks),
+-            src.cached_page.rtl,
+-            dialog_id,
+-            replyingMessageObject,
+-            getThreadMessage(),
+-            true, 0, 0, null, 0, getSendMonoForumPeerId(), 0
+-        );
+     }
+ 

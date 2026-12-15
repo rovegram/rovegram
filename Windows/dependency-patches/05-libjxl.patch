@@ -1,0 +1,7 @@
+diff --git a/third_party/brotli b/third_party/brotli
+index 028fb5a2..db24a98a 160000
+--- a/third_party/brotli
++++ b/third_party/brotli
+@@ -1 +1 @@
+-Subproject commit 028fb5a23661f123017c060daa546b55cf4bde29
++Subproject commit db24a98aed38a16de78cc05ca15cdd8dc2a0d92d

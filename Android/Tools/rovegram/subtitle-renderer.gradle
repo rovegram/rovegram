@@ -1,0 +1,22 @@
+// Reuse the vendored Media3 subtitle renderer verbatim, without PlayerView/RecyclerView.
+// Telegram ships its own RecyclerView, so adding all of media-lib-ui is incompatible.
+// Preserve upstream package/license; regenerate from the current bottom-package source.
+def subtitleSources = rootProject.file("TMessagesProj_Modules/media/libraries/ui/src/main/java")
+def subtitleOutput = layout.buildDirectory.dir("generated/rovegramSubtitleRenderer")
+def subtitleFiles = ["SubtitleView", "SubtitlePainter", "CanvasSubtitleOutput", "CaptionStyleCompat",
+                     "SubtitleViewUtils", "WebViewSubtitleOutput", "HtmlUtils", "SpannedToHtmlConverter", "BidiUtils"]
+def syncSubtitles = tasks.register("syncRovegramSubtitleRenderer", Sync) {
+    from(subtitleSources) {
+        subtitleFiles.each { include "androidx/media3/ui/${it}.java" }
+    }
+    into(subtitleOutput)
+    doFirst {
+        subtitleFiles.each {
+            if (!new File(subtitleSources, "androidx/media3/ui/${it}.java").isFile()) {
+                throw new GradleException("Media3 subtitle source missing: ${it}; review upstream update")
+            }
+        }
+    }
+}
+android.sourceSets.main.java.srcDir(subtitleOutput.get().asFile)
+tasks.named("preBuild").configure { dependsOn(syncSubtitles) }

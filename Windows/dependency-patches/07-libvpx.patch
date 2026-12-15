@@ -1,0 +1,325 @@
+diff --git a/build/make/configure.sh b/build/make/configure.sh
+index 93643f3de..fa330a15f 100644
+--- a/build/make/configure.sh
++++ b/build/make/configure.sh
+@@ -928,7 +928,7 @@ EOF
+       fi
+       ;;
+     *-darwin*)
+-      osx_sdk_dir="$(show_darwin_sdk_path macosx)"
++      osx_sdk_dir="${SDKROOT:-$(show_darwin_sdk_path macosx)}"
+       if [ -d "${osx_sdk_dir}" ]; then
+         add_cflags  "-isysroot ${osx_sdk_dir}"
+         add_ldflags "-isysroot ${osx_sdk_dir}"
+diff --git a/build/make/gen_msvs_vcxproj.sh b/build/make/gen_msvs_vcxproj.sh
+index 1e1db05bb..de17b4a1c 100755
+--- a/build/make/gen_msvs_vcxproj.sh
++++ b/build/make/gen_msvs_vcxproj.sh
+@@ -147,6 +147,8 @@ for opt in "$@"; do
+             case "$platform_toolset" in
+                 clangcl) platform_toolset="ClangCl"
+                 ;;
++                v1[0-9][0-9])
++                ;;
+                 "")
+                 ;;
+                 *) die Unrecognized Visual Studio Platform Toolset in $opt
+@@ -366,9 +368,6 @@ generate_vcxproj() {
+                 fi
+             fi
+             tag_content CharacterSet Unicode
+-            if [ "$config" = "Release" ]; then
+-                tag_content WholeProgramOptimization true
+-            fi
+             close_tag PropertyGroup
+         done
+     done
+@@ -444,6 +443,7 @@ generate_vcxproj() {
+                 tag_content CompileAsWinRT false
+                 tag_content PrecompiledHeader NotUsing
+                 tag_content SDLCheck false
++                tag_content MultiProcessorCompilation true
+             fi
+             close_tag ClCompile
+             case "$proj_kind" in
+diff --git a/configure b/configure
+index b212e0709..b5e2b6035 100755
+--- a/configure
++++ b/configure
+@@ -110,6 +110,7 @@ all_platforms="${all_platforms} arm64-win64-vs16"
+ all_platforms="${all_platforms} arm64-win64-vs16-clangcl"
+ all_platforms="${all_platforms} arm64-win64-vs17"
+ all_platforms="${all_platforms} arm64-win64-vs17-clangcl"
++all_platforms="${all_platforms} arm64-win64-vs17-v145"
+ all_platforms="${all_platforms} armv7-android-gcc"   #neon Cortex-A8
+ all_platforms="${all_platforms} armv7-darwin-gcc"    #neon Cortex-A8
+ all_platforms="${all_platforms} armv7-linux-rvct"    #neon Cortex-A8
+diff --git a/libs.mk b/libs.mk
+index 70207a4a8..1f3e15465 100644
+--- a/libs.mk
++++ b/libs.mk
+@@ -294,6 +294,42 @@ PROJECTS-yes += vpxrc.$(VCPROJ_SFX)
+ vpxrc.$(VCPROJ_SFX): vpx_config.asm
+ vpxrc.$(VCPROJ_SFX): $(RTCD)
+ 
++# List of all platforms supported for vpx.pc target
++ifneq ($(findstring x86_64,$(TOOLCHAIN)),)
++VS_PLATFORM = x64
++else
++ifneq ($(findstring x86,$(TOOLCHAIN)),)
++VS_PLATFORM = Win32
++else
++ifneq ($(findstring arm64,$(TOOLCHAIN)),)
++VS_PLATFORM = ARM64
++else
++VS_PLATFORM = ARM
++endif
++endif
++endif
++
++LIBS-yes += vpx.pc
++vpx.pc: config.mk libs.mk
++	@echo "    [CREATE] $@"
++	$(qexec)echo '# pkg-config file from libvpx $(VERSION_STRING)' > $@
++	$(qexec)echo 'prefix=$(PREFIX)' >> $@
++	$(qexec)echo 'exec_prefix=$${prefix}' >> $@
++	$(qexec)echo 'libdir=$${prefix}/$(LIBSUBDIR)/$(VS_PLATFORM)' >> $@
++	$(qexec)echo 'includedir=$${prefix}/include' >> $@
++	$(qexec)echo '' >> $@
++	$(qexec)echo 'Name: vpx' >> $@
++	$(qexec)echo 'Description: WebM Project VPx codec implementation' >> $@
++	$(qexec)echo 'Version: $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_PATCH)' >> $@
++	$(qexec)echo 'Requires:' >> $@
++	$(qexec)echo 'Conflicts:' >> $@
++	$(qexec)echo 'Libs: -L$${libdir} -l$(CODEC_LIB)' >> $@
++	$(qexec)echo 'Libs.private:' >> $@
++	$(qexec)echo 'Cflags: -I$${includedir}' >> $@
++INSTALL-LIBS-yes += $(LIBSUBDIR)/pkgconfig/vpx.pc
++INSTALL_MAPS += $(LIBSUBDIR)/pkgconfig/%.pc %.pc
++CLEAN-OBJS += vpx.pc
++
+ endif # ifeq ($(CONFIG_MSVS),yes)
+ else # ifeq ($(CONFIG_EXTERNAL_BUILD),yes)
+ LIBVPX_OBJS=$(call objs, $(filter-out $(ASM_INCLUDES), $(CODEC_SRCS)))
+diff --git a/test/decode_api_test.cc b/test/decode_api_test.cc
+index 44e439772..ab5b47e05 100644
+--- a/test/decode_api_test.cc
++++ b/test/decode_api_test.cc
+@@ -8,6 +8,8 @@
+  *  be found in the AUTHORS file in the root of the source tree.
+  */
+ 
++#include <array>
++
+ #include "third_party/googletest/src/include/gtest/gtest.h"
+ 
+ #include "./vpx_config.h"
+@@ -193,6 +195,47 @@ TEST(DecodeAPI, Vp9PeekStreamInfoTruncated) {
+     TestPeekInfo(profile1_data, data_sz, 11);
+   }
+ }
++
++TEST(DecodeAPI, Buganizer499206650) {
++  vpx_codec_ctx_t dec;
++  ASSERT_EQ(vpx_codec_dec_init(&dec, vpx_codec_vp9_dx(), /*cfg=*/nullptr,
++                               /*flags=*/0),
++            VPX_CODEC_OK);
++
++  // Frame 1: VP9 intra_only, profile 0, 8x8, error_resilient=1,
++  // refresh_frame_flags=0x00. Clears need_resync without updating ref slots.
++  static constexpr std::array<uint8_t, 83> frame1 = {
++    0x85, 0xa4, 0xc1, 0xa1, 0x00, 0x00, 0x03, 0x80, 0x03, 0x80, 0x00, 0x40,
++    0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++  };
++  EXPECT_EQ(vpx_codec_decode(&dec, frame1.data(), frame1.size(),
++                             /*user_priv=*/nullptr, /*deadline=*/0),
++            VPX_CODEC_OK)
++      << vpx_codec_error_detail(&dec);
++
++  vpx_codec_iter_t it = nullptr;
++  while (vpx_codec_get_frame(&dec, &it)) {
++  }
++
++  // Frame 2: VP9 inter, profile 0, show_frame=1, error_resilient=1,
++  // refresh=0xFF, references slot 0 (ref_frame_map[0] == -1).
++  static constexpr std::array<uint8_t, 16> frame2 = {
++    0x87, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++  };
++  // Ensure there is no out of bounds read using the invalid index and that the
++  // decoder reports an error.
++  EXPECT_EQ(vpx_codec_decode(&dec, frame2.data(), frame2.size(),
++                             /*user_priv=*/nullptr, /*deadline=*/0),
++            VPX_CODEC_CORRUPT_FRAME);
++
++  EXPECT_EQ(vpx_codec_destroy(&dec), VPX_CODEC_OK);
++}
+ #endif  // CONFIG_VP9_DECODER
+ 
+ TEST(DecodeAPI, HighBitDepthCapability) {
+diff --git a/vp9/decoder/vp9_decodeframe.c b/vp9/decoder/vp9_decodeframe.c
+index c5892156f..934f00a6e 100644
+--- a/vp9/decoder/vp9_decodeframe.c
++++ b/vp9/decoder/vp9_decodeframe.c
+@@ -1558,16 +1558,13 @@ static void setup_frame_size_with_refs(VP9_COMMON *cm,
+   BufferPool *const pool = cm->buffer_pool;
+   for (i = 0; i < REFS_PER_FRAME; ++i) {
+     if (vpx_rb_read_bit(rb)) {
+-      if (cm->frame_refs[i].idx != INVALID_IDX) {
+-        YV12_BUFFER_CONFIG *const buf = cm->frame_refs[i].buf;
+-        width = buf->y_crop_width;
+-        height = buf->y_crop_height;
+-        found = 1;
+-        break;
+-      } else {
+-        vpx_internal_error(&cm->error, VPX_CODEC_CORRUPT_FRAME,
+-                           "Failed to decode frame size");
+-      }
++      assert(cm->frame_refs[i].idx >= 0 &&
++             cm->frame_refs[i].idx < FRAME_BUFFERS);
++      YV12_BUFFER_CONFIG *const buf = cm->frame_refs[i].buf;
++      width = buf->y_crop_width;
++      height = buf->y_crop_height;
++      found = 1;
++      break;
+     }
+   }
+ 
+@@ -1581,18 +1578,18 @@ static void setup_frame_size_with_refs(VP9_COMMON *cm,
+   // has valid dimensions.
+   for (i = 0; i < REFS_PER_FRAME; ++i) {
+     RefBuffer *const ref_frame = &cm->frame_refs[i];
++    assert(ref_frame->idx >= 0 && ref_frame->idx < FRAME_BUFFERS);
+     has_valid_ref_frame |=
+-        (ref_frame->idx != INVALID_IDX &&
+-         valid_ref_frame_size(ref_frame->buf->y_crop_width,
+-                              ref_frame->buf->y_crop_height, width, height));
++        valid_ref_frame_size(ref_frame->buf->y_crop_width,
++                             ref_frame->buf->y_crop_height, width, height);
+   }
+   if (!has_valid_ref_frame)
+     vpx_internal_error(&cm->error, VPX_CODEC_CORRUPT_FRAME,
+                        "Referenced frame has invalid size");
+   for (i = 0; i < REFS_PER_FRAME; ++i) {
+     RefBuffer *const ref_frame = &cm->frame_refs[i];
+-    if (ref_frame->idx == INVALID_IDX ||
+-        !valid_ref_frame_img_fmt(ref_frame->buf->bit_depth,
++    assert(ref_frame->idx >= 0 && ref_frame->idx < FRAME_BUFFERS);
++    if (!valid_ref_frame_img_fmt(ref_frame->buf->bit_depth,
+                                  ref_frame->buf->subsampling_x,
+                                  ref_frame->buf->subsampling_y, cm->bit_depth,
+                                  cm->subsampling_x, cm->subsampling_y))
+@@ -2738,6 +2735,11 @@ static size_t read_uncompressed_header(VP9Decoder *pbi,
+       for (i = 0; i < REFS_PER_FRAME; ++i) {
+         const int ref = vpx_rb_read_literal(rb, REF_FRAMES_LOG2);
+         const int idx = cm->ref_frame_map[ref];
++        if (idx == INVALID_IDX) {
++          vpx_internal_error(&cm->error, VPX_CODEC_CORRUPT_FRAME,
++                             "Invalid reference frame index");
++        }
++        assert(idx >= 0 && idx < FRAME_BUFFERS);
+         RefBuffer *const ref_frame = &cm->frame_refs[i];
+         ref_frame->idx = idx;
+         ref_frame->buf = &frame_bufs[idx].buf;
+diff --git a/vp9/vp9_cx_iface.c b/vp9/vp9_cx_iface.c
+index 9532dffa6..dd45a8c8b 100644
+--- a/vp9/vp9_cx_iface.c
++++ b/vp9/vp9_cx_iface.c
+@@ -8,6 +8,8 @@
+  *  be found in the AUTHORS file in the root of the source tree.
+  */
+ 
++#include <assert.h>
++#include <stddef.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+@@ -116,6 +118,7 @@ struct vpx_codec_alg_priv {
+   VP9_COMP *cpi;
+   unsigned char *cx_data;
+   size_t cx_data_sz;
++  // pending_cx_data either is a null pointer or points into the cx_data buffer.
+   unsigned char *pending_cx_data;
+   size_t pending_cx_data_sz;
+   int pending_frame_count;
+@@ -1234,8 +1237,12 @@ static int write_superframe_index(vpx_codec_alg_priv_t *ctx) {
+ 
+   // Write the index
+   index_sz = 2 + (mag + 1) * ctx->pending_frame_count;
+-  if (ctx->pending_cx_data_sz + index_sz < ctx->cx_data_sz) {
+-    uint8_t *x = ctx->pending_cx_data + ctx->pending_cx_data_sz;
++  unsigned char *cx_data_end = ctx->cx_data + ctx->cx_data_sz;
++  unsigned char *pending_cx_data_end =
++      ctx->pending_cx_data + ctx->pending_cx_data_sz;
++  ptrdiff_t space_remaining = cx_data_end - pending_cx_data_end;
++  if (index_sz <= space_remaining) {
++    uint8_t *x = pending_cx_data_end;
+     int i, j;
+ #ifdef TEST_SUPPLEMENTAL_SUPERFRAME_DATA
+     uint8_t marker_test = 0xc0;
+@@ -1266,6 +1273,8 @@ static int write_superframe_index(vpx_codec_alg_priv_t *ctx) {
+ #ifdef TEST_SUPPLEMENTAL_SUPERFRAME_DATA
+     index_sz += index_sz_test;
+ #endif
++  } else {
++    index_sz = 0;
+   }
+   return index_sz;
+ }
+@@ -1549,9 +1558,12 @@ static vpx_codec_err_t encoder_encode(vpx_codec_alg_priv_t *ctx,
+               ctx->pending_frame_sizes[ctx->pending_frame_count++] = size;
+             ctx->pending_frame_magnitude |= size;
+             ctx->pending_cx_data_sz += size;
+-            // write the superframe only for the case when
+-            if (!ctx->output_cx_pkt_cb.output_cx_pkt)
++            // write the superframe only for the case when the callback function
++            // for getting per-layer packets is not registered.
++            if (!ctx->output_cx_pkt_cb.output_cx_pkt) {
+               size += write_superframe_index(ctx);
++              assert(size <= cx_data_sz);
++            }
+             pkt.data.frame.buf = ctx->pending_cx_data;
+             pkt.data.frame.sz = ctx->pending_cx_data_sz;
+             ctx->pending_cx_data = NULL;
+diff --git a/vpx_dsp/arm/vpx_convolve8_neon.h b/vpx_dsp/arm/vpx_convolve8_neon.h
+index 025e943cc..ade260e52 100644
+--- a/vpx_dsp/arm/vpx_convolve8_neon.h
++++ b/vpx_dsp/arm/vpx_convolve8_neon.h
+@@ -17,7 +17,7 @@
+ #include "./vpx_dsp_rtcd.h"
+ #include "vpx_dsp/vpx_filter.h"
+ 
+-#if VPX_ARCH_AARCH64 && defined(__ARM_FEATURE_DOTPROD)
++#if VPX_ARCH_AARCH64 && HAVE_NEON_DOTPROD
+ 
+ void vpx_convolve8_2d_horiz_neon_dotprod(const uint8_t *src,
+                                          ptrdiff_t src_stride, uint8_t *dst,
+@@ -124,7 +124,7 @@ static INLINE uint8x8_t convolve8_8_sdot(uint8x16_t samples,
+ 
+ #endif  // VPX_ARCH_AARCH64 && defined(__ARM_FEATURE_DOTPROD)
+ 
+-#if VPX_ARCH_AARCH64 && defined(__ARM_FEATURE_MATMUL_INT8)
++#if VPX_ARCH_AARCH64 && HAVE_NEON_I8MM
+ 
+ void vpx_convolve8_2d_horiz_neon_i8mm(const uint8_t *src, ptrdiff_t src_stride,
+                                       uint8_t *dst, ptrdiff_t dst_stride,
+diff --git a/vpx_ports/x86_abi_support.asm b/vpx_ports/x86_abi_support.asm
+index 6b2d6b968..aece83283 100644
+--- a/vpx_ports/x86_abi_support.asm
++++ b/vpx_ports/x86_abi_support.asm
+@@ -395,6 +395,10 @@ section .text
+ %endmacro
+ %elifidn __OUTPUT_FORMAT__,aout
+ %define SECTION_RODATA section .data
++%elifidn __OUTPUT_FORMAT__,win32
++%define SECTION_RODATA section .rdata
++%elif LIBVPX_YASM_WIN64
++%define SECTION_RODATA section .rdata
+ %else
+ %define SECTION_RODATA section .rodata
+ %endif

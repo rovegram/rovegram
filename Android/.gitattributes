@@ -1,0 +1,10 @@
+# Match upstream source line endings and keep exported patches reviewable on Windows.
+*.java text eol=lf
+*.xml text eol=lf
+*.gradle text eol=lf
+
+# Pinned widget manifest and payloads must retain exact upstream blob bytes.
+/TMessagesProj/src/main/assets/WidgetSandbox/manifest.txt -text
+/TMessagesProj/src/main/assets/WidgetSandbox/WidgetJS/renderer-bundle.js -text
+/TMessagesProj/src/main/assets/WidgetSandbox/WidgetJS/sandbox-bundle.js -text
+/TMessagesProj/src/main/assets/WidgetSandbox/WidgetJS/validator-bundle.js -text

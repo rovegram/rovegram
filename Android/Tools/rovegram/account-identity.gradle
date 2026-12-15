@@ -1,0 +1,47 @@
+// The application id must agree with the authenticator, sync adapter and all contact MIME types.
+abstract class GenerateRovegramContacts extends DefaultTask {
+    @Input abstract Property<String> getPackageName()
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void generate() {
+        def id = packageName.get()
+        def accountType = id in ['org.telegram.messenger', 'org.telegram.messenger.beta',
+                                 'org.telegram.messenger.web'] ? 'org.telegram.messenger' : id
+        def mimePrefix = "vnd.android.cursor.item/vnd.${accountType}.android."
+        def res = outputDirectory.get().asFile
+        def strings = new File(res, 'values/rovegram_account.xml')
+        strings.parentFile.mkdirs()
+        strings.setText("""<resources>
+    <string name="rovegram_system_account_type" translatable="false">${accountType}</string>
+    <string name="rovegram_contact_profile_mime" translatable="false">${mimePrefix}profile</string>
+    <string name="rovegram_contact_voice_mime" translatable="false">${mimePrefix}call</string>
+    <string name="rovegram_contact_video_mime" translatable="false">${mimePrefix}call.video</string>
+</resources>
+""", 'UTF-8')
+
+        // Contacts reads this resource in its own context and needs literal MIME types.
+        def outputFile = new File(res, 'xml/contacts.xml')
+        outputFile.parentFile.mkdirs()
+        def kinds = ['profile', 'call', 'call.video'].collect { suffix ->
+            """    <ContactsDataKind android:icon="@drawable/ic_launcher_dr"
+        android:mimeType="${mimePrefix}${suffix}"
+        android:summaryColumn="data2"
+        android:detailColumn="data3"
+        android:detailSocialSummary="true"/>"""
+        }.join('\n')
+        outputFile.setText("""<?xml version="1.0" encoding="utf-8"?>
+<ContactsAccountType xmlns:android="http://schemas.android.com/apk/res/android">
+${kinds}
+</ContactsAccountType>
+""", 'UTF-8')
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def generator = tasks.register("generate${variant.name.capitalize()}RovegramContacts",
+            GenerateRovegramContacts) {
+        packageName.set(variant.applicationId)
+    }
+    variant.sources.res.addGeneratedSourceDirectory(generator, { it.outputDirectory })
+}

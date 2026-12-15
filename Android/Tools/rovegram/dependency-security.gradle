@@ -1,0 +1,18 @@
+// Security floors for the actual runtime graph. Higher upstream versions remain eligible.
+// Keep these constraints local to the fork; never force an upstream dependency downgrade.
+dependencies {
+    // Provide javax.annotation.Nullable at compile time.
+    compileOnly('com.google.code.findbugs:jsr305:3.0.2')
+
+    constraints {
+        implementation('com.google.guava:guava:33.7.2-android') {
+            because('CVE-2026-102554: bounded collection deserialization')
+        }
+        implementation('com.squareup.okhttp3:okhttp:4.12.0') {
+            because('Replace ML Kit transitive OkHttp 3.0.0 and its certificate-validation advisories')
+        }
+        implementation('com.squareup.okio:okio:3.6.0') {
+            because('CVE-2023-3635: malformed gzip handling')
+        }
+    }
+}

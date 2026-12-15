@@ -1,0 +1,89 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.PrivateKey
+
+// Use the external signing configuration only for formal releases.
+if (providers.gradleProperty('rovegramFormalRelease').orNull != 'true') {
+    android.buildTypes.each { buildType ->
+        if (!buildType.debuggable) {
+            androidComponents.beforeVariants(androidComponents.selector().withBuildType(buildType.name)) { variant ->
+                variant.enable = false
+            }
+        }
+    }
+    return
+}
+
+def requiredEnvironment = { String name ->
+    def value = System.getenv(name)
+    if (!value) {
+        throw new GradleException("Formal signing requires ${name}.")
+    }
+    value
+}
+
+def packageName = project.property('APP_PACKAGE').toString()
+if (packageName == 'org.telegram' || packageName.startsWith('org.telegram.')) {
+    throw new GradleException('Formal signing requires your own APP_PACKAGE, outside org.telegram.*.')
+}
+
+def store = new File(requiredEnvironment('ROVEGRAM_SIGNING_STORE_FILE')).canonicalFile
+def passwordFile = new File(requiredEnvironment('ROVEGRAM_SIGNING_PASSWORD_FILE')).canonicalFile
+def alias = requiredEnvironment('ROVEGRAM_SIGNING_KEY_ALIAS')
+def expectedCertificate = requiredEnvironment('ROVEGRAM_SIGNING_CERT_SHA256').toLowerCase(Locale.ROOT)
+if (!(expectedCertificate ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException('Formal signing requires a 64-digit SHA256 certificate fingerprint.')
+}
+def sourceRoot = rootProject.projectDir.toPath().toRealPath()
+for (def input : [store, passwordFile]) {
+    if (!input.isFile() || input.toPath().toRealPath().startsWith(sourceRoot)) {
+        throw new GradleException('Formal signing inputs must be existing files outside the source repository.')
+    }
+}
+
+// Read a single password line without placing its value in arguments or properties.
+def password = passwordFile.getText('UTF-8').replaceFirst(/\r?\n$/, '')
+if (!password || password.contains('\n') || password.contains('\r')) {
+    throw new GradleException('Formal signing password file must contain one nonempty line.')
+}
+def certificate
+try {
+    def identity = KeyStore.getInstance('PKCS12')
+    store.withInputStream { identity.load(it, password.toCharArray()) }
+    if (!(identity.getKey(alias, password.toCharArray()) instanceof PrivateKey)) {
+        throw new IllegalArgumentException('Private signing key missing')
+    }
+    certificate = identity.getCertificate(alias)
+    if (certificate == null) {
+        throw new IllegalArgumentException('Signing certificate missing')
+    }
+    certificate.checkValidity()
+} catch (Exception ignored) {
+    throw new GradleException('Unable to load the formal PKCS12 signing identity; verify the protected inputs.')
+}
+def actualCertificate = MessageDigest.getInstance('SHA-256').digest(certificate.encoded).encodeHex().toString()
+def publicUpstreamCertificate = 'a08d7dc323ddf71ef3201944397e0d3cce7d40847263e11f328b68bbe19229ab'
+if (actualCertificate == publicUpstreamCertificate) {
+    throw new GradleException('The public upstream signing identity is allowed for testing only.')
+}
+if (actualCertificate != expectedCertificate) {
+    throw new GradleException('Formal signing certificate does not match the pinned fingerprint.')
+}
+
+def formal = android.signingConfigs.create('rovegramFormal') {
+    storeFile store
+    storeType 'PKCS12'
+    storePassword password
+    keyAlias alias
+    keyPassword password
+}
+android.buildTypes.each { buildType ->
+    if (buildType.debuggable) {
+        // Disable these before task creation, so formal mode cannot package a sample-key debug APK.
+        androidComponents.beforeVariants(androidComponents.selector().withBuildType(buildType.name)) { variant ->
+            variant.enable = false
+        }
+    } else {
+        buildType.signingConfig = formal
+    }
+}

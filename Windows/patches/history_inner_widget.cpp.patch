@@ -1,0 +1,51 @@
+--- a/upstream/tdesktop-7.5.3/Telegram/SourceFiles/history/history_inner_widget.cpp
++++ b/upstream/tdesktop-7.5.3/Telegram/SourceFiles/history/history_inner_widget.cpp
+@@ -1,2 +1,3 @@
++#include "boxes/rovegram_save_box.h"
+ /*
+ This file is part of Telegram Desktop,
+@@ -6,4 +7,5 @@
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
++#include "core/rovegram_settings.h"
+ #include "history/history_inner_widget.h"
+ 
+@@ -3005,4 +3007,10 @@
+ 	}
+ 	_menu = base::make_unique_q<Ui::PopupMenu>(this, st::popupMenuWithIcons);
++	if (hasSelectedItems() && !hasCopyRestrictionForSelected()) {
++		const auto ids = getSelectedItems();
++		_menu->addAction(Rovegram::Text(u"批量保存…", u"Save selected media…"), [=] {
++			Rovegram::ShowSaveSelected(_controller, ids);
++		}, &st::menuIconDownload);
++	}
+ 	if (linkUserpicPeerId) {
+ 		_widget->fillSenderUserpicMenu(
+@@ -3341,5 +3349,5 @@
+ 				const auto start = (topToBottom ? nearestItem : toItem);
+ 				const auto end = (topToBottom ? toItem : nearestItem);
+-				const auto left = MaxSelectedItems
++				const auto left = Rovegram::SelectionLimit()
+ 					- selectedState.count
+ 					+ (topToBottom ? 0 : 1);
+@@ -6159,5 +6167,5 @@
+ 	if (add
+ 		&& goodForSelection(toItems, item, total)
+-		&& total <= MaxSelectedItems) {
++		&& total <= Rovegram::SelectionLimit()) {
+ 		addToSelection(toItems, item);
+ 	} else {
+@@ -6186,5 +6194,5 @@
+ 			}
+ 		}
+-		return (total <= MaxSelectedItems);
++		return (total <= Rovegram::SelectionLimit());
+ 	}();
+ 	if (action == SelectAction::Select && canSelect) {
+@@ -6454,5 +6462,5 @@
+ 				changeSelectionAsGroup(toItems, item, SelectAction::Select);
+ 			}
+-			if (toItems->size() >= MaxSelectedItems) break;
++			if (toItems->size() >= Rovegram::SelectionLimit()) break;
+ 			fromitem = 0;
+ 		}

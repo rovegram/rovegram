@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Library-only sentinel values. Every application variant must override all four. -->
+    <string name="rovegram_system_account_type" translatable="false">com.rovegram.unconfigured.account</string>
+    <string name="rovegram_contact_profile_mime" translatable="false">vnd.android.cursor.item/vnd.com.rovegram.unconfigured.account.android.profile</string>
+    <string name="rovegram_contact_voice_mime" translatable="false">vnd.android.cursor.item/vnd.com.rovegram.unconfigured.account.android.call</string>
+    <string name="rovegram_contact_video_mime" translatable="false">vnd.android.cursor.item/vnd.com.rovegram.unconfigured.account.android.call.video</string>
+</resources>

@@ -1,0 +1,145 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+@@ -273,5 +273,5 @@
+ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate, ImageReceiver.ImageReceiverDelegate,
+         DownloadController.FileDownloadProgressListener, TextSelectionHelper.SelectableView,
+-        NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target, IMessageCell, ItemOptions.ScrimView {
++        NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target, IMessageCell, ItemOptions.ScrimView, SpoilerEffect.SuppressionProvider {
+     private final static int TIME_APPEAR_MS = 200;
+     private final static int UPLOADING_ALLOWABLE_ERROR = 1024 * 1024;
+@@ -393,5 +393,25 @@
+     }
+ 
++    private boolean spoilersSuppressed;
++
++    @Override
++    public boolean isSpoilerAnimationSuppressed() {
++        return spoilersSuppressed;
++    }
++
++    private void syncSpoilerSuppressionWithParent() {
++        android.view.ViewParent parent = getParent();
++        while (parent != null) {
++            if (parent instanceof androidx.recyclerview.widget.RecyclerView) {
++                setSpoilersSuppressed(((androidx.recyclerview.widget.RecyclerView) parent).getScrollState() != androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE);
++                return;
++            }
++            parent = parent.getParent();
++        }
++    }
++
+     public void setSpoilersSuppressed(boolean s) {
++        final boolean changed = spoilersSuppressed != s;
++        spoilersSuppressed = s;
+         for (int i = 0; i < replySpoilers.size(); i++) {
+             SpoilerEffect eff = replySpoilers.get(i);
+@@ -415,4 +435,9 @@
+                 }
+             }
++        }
++        // Late cached blocks can already have s locally, so their setter may
++        // be a no-op. Wake the owning cell once when its state changes.
++        if (changed) {
++            invalidate();
+         }
+     }
+@@ -5838,4 +5863,7 @@
+     protected void onDetachedFromWindow() {
+         super.onDetachedFromWindow();
++        // A recycled cell must not keep the previous scrolling owner's state.
++        // Do not mutate possibly shared MessageObject blocks while releasing it.
++        spoilersSuppressed = false;
+ 
+         if (observersGroup != null) {
+@@ -5858,5 +5886,7 @@
+             poll.countDownTimer = null;
+         }
+-        if (currentMessageObject.richLayout != null) {
++        // An attached ad placeholder may be removed before any message is bound.
++        // Keep all other detach cleanup running, just as attach tolerates an empty cell.
++        if (currentMessageObject != null && currentMessageObject.richLayout != null) {
+             currentMessageObject.richLayout.detach(this);
+         }
+@@ -5965,4 +5995,7 @@
+             .addGlobal(NotificationCenter.emojiLoaded)
+             .addGlobal(NotificationCenter.didUpdatePremiumGiftStickers);
++
++        // Newly attached/recycled rows can have missed the stop/start broadcast.
++        syncSpoilerSuppressionWithParent();
+ 
+         if (currentMessageObject != null) {
+@@ -16743,22 +16776,35 @@
+                         }
+                     } else if (messageObject.replyMessageObject != null && messageObject.replyMessageObject.messageText != null && messageObject.replyMessageObject.messageText.length() > 0) {
+-                        CharSequence mess = messageObject.replyMessageObject.messageText;
++                        MessageObject reply = messageObject.replyMessageObject;
++                        final boolean translatedReply = reply.hasTranslatedPlainReplyPreview();
++                        final ArrayList<TLRPC.MessageEntity> previewEntities = translatedReply
++                                ? reply.getTranslatedPlainReplyPreviewEntities()
++                                : reply.messageOwner == null ? null : reply.messageOwner.entities;
++                        CharSequence mess = reply.messageText;
+                         if (mess.length() > 150) {
+-                            mess = mess.subSequence(0, 150);
+-                        }
+-                        if (!(mess instanceof SpannableStringBuilder)) {
+-                            mess = new SpannableStringBuilder(mess);
+-                        }
++                            int end = 150;
++                            if (Character.isHighSurrogate(mess.charAt(end - 1)) && Character.isLowSurrogate(mess.charAt(end))) --end;
++                            mess = mess.subSequence(0, end);
++                        }
++                        // Rebuild translated spans from the matching result only; edit a private preview buffer.
++                        mess = new SpannableStringBuilder(translatedReply ? mess.toString() : mess);
+                         mess = AndroidUtilities.removeSpans(mess, QuoteSpan.class);
+                         mess = AndroidUtilities.removeSpans(mess, QuoteSpan.QuoteStyleSpan.class);
+                         mess = AndroidUtilities.replaceNewLines(mess);
+                         stringFinalText = Emoji.replaceEmoji(mess, textPaint.getFontMetricsInt(), true);
+-                        if (messageObject.replyMessageObject.messageOwner != null) {
+-                            stringFinalText = MessageObject.replaceAnimatedEmoji(stringFinalText, messageObject.replyMessageObject.messageOwner.entities, textPaint.getFontMetricsInt(), true);
+-                        }
+-                        stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
+-                        if (stringFinalText instanceof Spannable) {
+-                            MediaDataController.addTextStyleRuns(messageObject.replyMessageObject, (Spannable) stringFinalText);
++                        if (previewEntities != null) {
++                            stringFinalText = MessageObject.replaceAnimatedEmoji(stringFinalText, previewEntities, textPaint.getFontMetricsInt(), true);
++                        }
++                        if (translatedReply) {
++                            if (previewEntities != null && stringFinalText instanceof Spannable) {
++                                MediaDataController.addTextStyleRuns(previewEntities, reply.messageText, (Spannable) stringFinalText);
++                            }
+                             stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
++                        } else {
++                            stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
++                            if (stringFinalText instanceof Spannable && reply.messageOwner != null) {
++                                MediaDataController.addTextStyleRuns(reply, (Spannable) stringFinalText);
++                                stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
++                            }
+                         }
+                     }
+@@ -20326,4 +20372,5 @@
+                         if (mediaSpoilerEffect == null) {
+                             mediaSpoilerEffect = new SpoilerEffect();
++                            mediaSpoilerEffect.setParentView(this);
+                         }
+                         mediaSpoilerEffect.setColor(ColorUtils.setAlphaComponent(sColor, (int) (Color.alpha(sColor) * 0.325f * replyImageReceiver.getAlpha())));
+@@ -20331,6 +20378,4 @@
+                         mediaSpoilerEffect.draw(canvas);
+                         canvas.restore();
+-
+-                        invalidate();
+                     }
+                 }
+@@ -22132,4 +22177,5 @@
+                 if (unlockSpoilerEffect == null) {
+                     unlockSpoilerEffect = new SpoilerEffect();
++                    unlockSpoilerEffect.setParentView(this);
+                 }
+                 unlockSpoilerEffect.setColor(ColorUtils.setAlphaComponent(sColor, (int) (Color.alpha(sColor) * 0.325f)));
+@@ -22137,5 +22183,6 @@
+                 unlockSpoilerEffect.draw(canvas);
+             }
+-            invalidate();
++            // Particle redraws belong to their renderer; reveal/status animators
++            // and the separate GL renderer keep their own invalidation sources.
+             canvas.restore();
+ 

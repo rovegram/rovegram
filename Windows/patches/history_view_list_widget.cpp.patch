@@ -1,0 +1,29 @@
+--- a/upstream/tdesktop-7.5.3/Telegram/SourceFiles/history/view/history_view_list_widget.cpp
++++ b/upstream/tdesktop-7.5.3/Telegram/SourceFiles/history/view/history_view_list_widget.cpp
+@@ -6,4 +6,5 @@
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
++#include "core/rovegram_settings.h"
+ #include "history/view/history_view_list_widget.h"
+ 
+@@ -2084,5 +2085,5 @@
+ 		++totalCount;
+ 	}
+-	return (totalCount <= MaxSelectedItems);
++	return (totalCount <= Rovegram::SelectionLimit());
+ }
+ 
+@@ -2329,5 +2330,5 @@
+ 	const auto startItem = topToBottom ? nearestItem : toItem.get();
+ 	const auto endItem = topToBottom ? toItem.get() : nearestItem;
+-	const auto left = MaxSelectedItems
++	const auto left = Rovegram::SelectionLimit()
+ 		- int(_selected.size())
+ 		+ (topToBottom ? 0 : 1);
+@@ -4007,5 +4008,5 @@
+ 		auto already = int(applyTo.size());
+ 		for (const auto &itemId : _dragSelected) {
+-			if (applyTo.size() >= MaxSelectedItems) {
++			if (applyTo.size() >= Rovegram::SelectionLimit()) {
+ 				break;
+ 			} else if (!applyTo.contains(itemId)) {

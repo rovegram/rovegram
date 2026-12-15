@@ -1,0 +1,36 @@
+// AIDL on Windows writes dependency paths in the active ANSI code page.
+// Keep source files in place; use ASCII aliases for AIDL and native tool paths.
+gradle.settingsEvaluated { settings ->
+    def alias = System.getenv('ROVEGRAM_WINDOWS_PROJECT_ALIAS')
+    if (alias && org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+        def core = settings.findProject(':TMessagesProj')
+        if (core != null) {
+            core.projectDir = new File(alias, 'TMessagesProj')
+        }
+        def session = settings.findProject(':TMessagesProj_Modules:media3:media-lib-session')
+        if (session != null) {
+            session.projectDir = new File(alias, 'TMessagesProj_Modules/media/libraries/session')
+        }
+    }
+}
+
+// Windows AIDL embeds its ANSI command line in a generated Java comment.
+// Remove only that diagnostic line, preserving every byte of generated code.
+gradle.projectsEvaluated {
+    if (!org.gradle.internal.os.OperatingSystem.current().isWindows()) return
+    allprojects { project ->
+        def cleanAidlComments = {
+            def generated = new File(project.buildDir, 'generated/aidl_source_output_dir')
+            if (!generated.exists()) return
+            project.fileTree(generated).matching { include '**/*.java' }.each { source ->
+                def original = new String(source.bytes, 'ISO-8859-1')
+                def normalized = original.replaceAll('(?m)^ [*] Using:[^\r\n]*\r?\n', '')
+                if (normalized != original) source.bytes = normalized.getBytes('ISO-8859-1')
+            }
+        }
+        project.tasks.configureEach { task ->
+            if (task.name.toLowerCase().contains('aidl')) task.doLast { cleanAidlComments() }
+            if (task instanceof org.gradle.api.tasks.compile.JavaCompile) task.doFirst { cleanAidlComments() }
+        }
+    }
+}

@@ -1,0 +1,15 @@
+--- a/upstream/tdesktop-7.5.3/Telegram/SourceFiles/history/view/history_view_context_menu.cpp
++++ b/upstream/tdesktop-7.5.3/Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+@@ -1,2 +1,4 @@
++#include "core/rovegram_settings.h"
++#include "boxes/rovegram_save_box.h"
+ /*
+ This file is part of Telegram Desktop,
+@@ -563,4 +565,7 @@
+ 	}
+ 
++	menu->addAction(Rovegram::Text(u"批量保存…", u"Save selected media…"), [=] {
++		Rovegram::ShowSaveSelected(request.navigation, ExtractIdsList(request.selectedItems));
++	}, &st::menuIconDownload);
+ 	menu->addAction(tr::lng_context_forward_selected(tr::now), [=] {
+ 		const auto weak = base::make_weak(list);

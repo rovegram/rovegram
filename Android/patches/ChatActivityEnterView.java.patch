@@ -1,0 +1,14 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+@@ -10604,4 +10604,5 @@
+ 
+     private void updateSlowModeText() {
++        if (destroyed) return;
+         int serverTime = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
+         AndroidUtilities.cancelRunOnUIThread(updateSlowModeRunnable);
+@@ -10633,4 +10634,5 @@
+                 delegate.onUpdateSlowModeButton(slowModeButton, false, slowModeButton.getText());
+             }
++            if (destroyed) return;
+             AndroidUtilities.runOnUIThread(updateSlowModeRunnable = this::updateSlowModeText, 100);
+         } else {
